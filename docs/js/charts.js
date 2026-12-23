@@ -21,6 +21,8 @@
     return `<table class="chart ${o.heat ? 'heat' : ''}"><thead><tr><th scope="col"><span class="vh">Your hand</span></th>${BJ.UPS.map(u => `<th scope="col">${up$(u)}</th>`).join('')}</tr></thead>${grp}</table>${key}`;
   };
 
+  BJ.HEATKEY = '<p class="key"><span><i class="h1"></i>Below 60%</span><span><i class="h2"></i>60 to 79%</span><span><i class="h3"></i>80 to 94%</span><span><i class="h4"></i>95% or more</span></p>';
+
   // One line, one scale. Values are read with the pointer or with the arrow keys.
   BJ.lineChart = (ys, o) => {
     if (ys.length > 160) { const k = ys.length / 160; ys = Array.from({ length: 160 }, (_, i) => ys[Math.min(ys.length - 1, Math.round(i * k))]).concat(ys[ys.length - 1]); }
@@ -46,28 +48,33 @@
   }
 
   // ---------- Session simulator ----------
-  BJ.simulate = (r, bet, bank, hands, runs) => {
-    const G = new BJ.Game(r), paths = []; let broke = 0, ahead = 0; const ends = [];
+  // Plays many sessions. step(m) gives the result of one round when the player has m left. The session stops below min.
+  BJ.sessions = (bank, n, runs, min, step) => {
+    const paths = [], ends = []; let broke = 0, ahead = 0;
     for (let s = 0; s < runs; s++) {
-      let m = bank; const p = [m]; G.shuffle();
-      for (let i = 0; i < hands; i++) {
-        if (m < bet) { p.push(m); continue; }
-        G.deal(bet); if (G.phase === 'insurance') G.afterInsurance(false);
-        while (G.phase === 'play') G.act(BJ.basic(r, G.hand.cards, G.up, G.legal()).act);
-        m = Math.max(0, m + G.net); p.push(m);
-      }
-      if (m < bet) broke++; if (m > bank) ahead++; ends.push(m); if (s < 40) paths.push(p);
+      let m = bank; const p = [m];
+      for (let i = 0; i < n; i++) { if (m >= min) m = Math.max(0, m + step(m)); p.push(m); }
+      if (m < min) broke++; if (m > bank) ahead++; ends.push(m); if (s < 40) paths.push(p);
     }
     ends.sort((a, b) => a - b);
     return { paths, broke, ahead, runs, mid: ends[runs >> 1], low: ends[Math.floor(runs * 0.1)], high: ends[Math.floor(runs * 0.9)] };
   };
+  BJ.simulate = (r, bet, bank, hands, runs) => {
+    const G = new BJ.Game(r);
+    return BJ.sessions(bank, hands, runs, bet, () => { G.deal(bet); if (G.phase === 'insurance') G.afterInsurance(false); while (G.phase === 'play') G.act(BJ.basic(r, G.hand.cards, G.up, G.legal()).act); return G.net; });
+  };
+  // ctl: the choices, as [name, title, values, text for a value]. start: the values that show first.
+  const hours = n => U.count(n, 'hour'), dollars = x => '$' + x;
+  BJ.SIMS = {
+    blackjack: { start: { bet: 15, units: 30, len: 160 }, ctl: [['bet', 'Bet', [10, 15, 25, 50], dollars], ['units', 'Session bank in units', [10, 20, 30, 40], String], ['len', 'Length', [80, 160, 320], x => hours(x / 80)]], run: v => BJ.simulate(BJ.store.rules(), v.bet, v.bet * v.units, v.len, 200) },
+  };
   BJ.simBox = box => {
-    const v = { bet: 15, units: 30, hands: 160 };
-    box.innerHTML = `<div class="sim"><div class="ctl">${[['bet', 'Bet', [10, 15, 25, 50]], ['units', 'Session bank in units', [10, 20, 30, 40]], ['hands', 'Length', [80, 160, 320]]].map(([k, n, os]) => `<div><span id="sim-${k}">${n}</span><div class="seg" role="group" aria-labelledby="sim-${k}">${os.map(x => `<button data-k="${k}" data-x="${x}" aria-pressed="${v[k] === x}">${k === 'bet' ? '$' + x : k === 'hands' ? U.count(x / 80, 'hour') : x}</button>`).join('')}</div></div>`).join('')}</div><div class="simout"></div><button class="go" data-k="run">Run 200 sessions again</button></div>`;
+    const D = BJ.SIMS[box.dataset.sim || 'blackjack'], v = Object.assign({}, D.start);
+    box.innerHTML = `<div class="sim"><div class="ctl">${D.ctl.map(([k, n, os, f]) => `<div><span id="sim-${k}">${n}</span><div class="seg" role="group" aria-labelledby="sim-${k}">${os.map(x => `<button data-k="${k}" data-x="${x}" aria-pressed="${v[k] === x}">${f(x)}</button>`).join('')}</div></div>`).join('')}</div><div class="simout"></div><button class="go" data-k="run">Run 200 sessions again</button></div>`;
     const draw = () => {
-      const bank = v.bet * v.units, d = BJ.simulate(BJ.store.rules(), v.bet, bank, v.hands, 200), hi = Math.max(bank * 1.2, ...d.paths.map(p => Math.max(...p)));
-      const line = p => 'M' + p.filter((_, i) => i % 2 === 0 || i === p.length - 1).map((m, i, a) => `${(i / (a.length - 1) * 100).toFixed(1)} ${(100 - m / hi * 100).toFixed(1)}`).join('L');
-      $('.simout', box).innerHTML = `<div class="simplot"><span class="yl t">${U.money(Math.round(hi))}</span><span class="yl b">$0</span><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${d.paths.length} simulated sessions">${d.paths.map(p => `<path class="${p[p.length - 1] < v.bet ? 'dead' : ''}" d="${line(p)}"/>`).join('')}<path class="base" d="M0 ${100 - bank / hi * 100}H100"/></svg></div>
+      const bank = D.bank ? D.bank(v) : v.bet * v.units, min = D.min ? D.min(v) : v.bet, d = D.run(v), hi = Math.max(bank * 1.2, ...d.paths.map(p => Math.max(...p))), skip = Math.max(2, Math.round(v.len / 100));
+      const line = p => 'M' + p.filter((_, i) => i % skip === 0 || i === p.length - 1).map((m, i, a) => `${(i / (a.length - 1) * 100).toFixed(1)} ${(100 - m / hi * 100).toFixed(1)}`).join('L');
+      $('.simout', box).innerHTML = `<div class="simplot"><span class="yl t">${U.money(Math.round(hi))}</span><span class="yl b">$0</span><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${d.paths.length} simulated sessions">${d.paths.map(p => `<path class="${p[p.length - 1] < min ? 'dead' : ''}" d="${line(p)}"/>`).join('')}<path class="base" d="M0 ${100 - bank / hi * 100}H100"/></svg></div>
         <div class="facts3"><div><b>${d.broke}</b><span>of 200 lost the full ${U.money(bank)}</span></div><div><b>${d.ahead}</b><span>of 200 finished ahead</span></div><div><b>${U.money(Math.round(d.low))} to ${U.money(Math.round(d.high))}</b><span>is where 8 of 10 sessions end</span></div></div>`;
     };
     box.onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; e.stopPropagation(); if (b.dataset.k !== 'run') { v[b.dataset.k] = +b.dataset.x; U.$$(`[data-k="${b.dataset.k}"]`, box).forEach(x => x.setAttribute('aria-pressed', x === b)); } draw(); };

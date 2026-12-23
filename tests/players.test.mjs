@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import '../docs/js/strategy-data.js';
 import '../docs/js/core.js';
 import '../docs/js/players.js';
+import '../docs/js/games.js';
 const { BJ } = globalThis;
 
 const round = (G, crowd) => {

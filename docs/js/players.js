@@ -25,7 +25,7 @@
       play: (b, c, up, l, G) => BJ.withCount(G.r, c, up, l, G.tc).act },
   };
   const KEYS = Object.keys(STYLES);
-  const NAMES = ['Marta', 'Dev', 'Lou', 'Priya', 'Hank', 'Sam', 'Yuki', 'Rosa', 'Theo', 'Gwen', 'Omar', 'Kit', 'Bea', 'Ivan', 'Nell', 'Cruz', 'Ada', 'Finn', 'Joss', 'Wen', 'Tariq', 'Opal', 'Remy', 'Vera'];
+  const NAMES = BJ.NAMES = ['Marta', 'Dev', 'Lou', 'Priya', 'Hank', 'Sam', 'Yuki', 'Rosa', 'Theo', 'Gwen', 'Omar', 'Kit', 'Bea', 'Ivan', 'Nell', 'Cruz', 'Ada', 'Finn', 'Joss', 'Wen', 'Tariq', 'Opal', 'Remy', 'Vera'];
 
   const Bot = BJ.Bot = class {
     constructor(o) { Object.assign(this, { name: 'Player', style: 'book', seat: 0, unit: 15, bank: 600, buy: 600, stay: 30, rounds: 0, total: 0, net: 0, last: 0, dec: 0, ok: 0, hands: [], acts: [], ins: 0 }, o); }

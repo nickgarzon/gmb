@@ -104,7 +104,7 @@
     return out;
   }
   // Answers that are numbers go from low to high. Other answers go in random order.
-  const mcq = (key, ask, right, wrong, why, extra) => { const o = [{ v: 'y', t: right }].concat(wrong.map((t, i) => ({ v: 'n' + i, t }))), num = x => parseFloat(x.t.replace(/[$,]/g, '')); return Object.assign({ key, ask, ans: 'y', opts: o.every(x => /^\$?[\d,.]+( units)?$/.test(x.t)) ? o.sort((a, b) => num(a) - num(b)) : BJ.shuffle(o), why }, extra || {}); };
+  const mcq = (key, ask, right, wrong, why, extra) => { const o = [{ v: 'y', t: right }].concat(wrong.map((t, i) => ({ v: 'n' + i, t }))), num = x => parseFloat(x.t.replace(/[$,]/g, '')); return Object.assign({ key, ask, ans: 'y', opts: o.every(x => /^\$?[\d,.]+(%| to 1| [a-z]+)?$/.test(x.t)) ? o.sort((a, b) => num(a) - num(b)) : BJ.shuffle(o), why }, extra || {}); };
   const bankPool = id => BANK[id].map((b, i) => ({ key: `b|${id}|${i}`, w: 1, q: () => mcq(`b|${id}|${i}`, b[0], b[1], b[2], b[3]) }));
   const near = (right, all, n) => BJ.shuffle(all.filter((x, i) => x !== right && all.indexOf(x) === i)).slice(0, n);
 
@@ -395,8 +395,7 @@
       { h: 'How you pass', p: '<ul><li>38 of 40 decisions correct, index plays included.</li><li>At least 80% of the bets match the ramp.</li><li>At least 80% of the count checks within 1 of the correct running count.</li></ul>', v: facts([['38 of 40', 'correct decisions'], ['80%', 'of the bets'], ['80%', 'of the count checks']]) },
     ] },
   ];
-  L.forEach((l, i) => { l.n = i + 1; });
-  BJ.level = id => L.find(l => l.id === id);
+  BJ.addGame({ id: 'blackjack', name: 'Blackjack', levels: L, tracks: TRACKS, rules: () => rules() });
 
   // Build a question again from its saved key, for the daily review.
   BJ.fromKey = key => {
@@ -405,10 +404,17 @@
       const has = r => BJ.code(r, a, +b) === c, r = [rules(), noLS(rules()), withLS(rules()), ...BJ.TABLES].find(has);
       return r && [...BJ.HARD, ...BJ.SOFT, ...BJ.PAIR].includes(a) ? cellQ(r, a, +b) : null;
     }
-    const pool = t === 'x' ? devPool() : BJ.level(a) && BJ.level(a).pool ? BJ.level(a).pool(rules()) : [];
+    const l = BJ.level(a), pool = t === 'x' ? devPool() : l && l.pool ? l.pool(BJ.game(l.game).rules()) : [];
     const it = pool.find(p => p.key === key);
     return it ? it.q() : null;
   };
   BJ.cellQ = cellQ; BJ.kc = kc; BJ.ACT = ACT; BJ.actOpts = actOpts;
+  // Tools that the other games use for their lessons and questions.
+  const gen = (id, k, w, name, f) => { const key = `g|${id}|${k}`; return { key, w, name, q: () => Object.assign({ name }, f(key), { key }) }; };
+  // Two or three fixed choices in a fixed order. list: [value, text, letter, color class].
+  const choose = (ask, list, ans, why, scene) => ({ ask, scene, ans, why, acts: true, opts: list.map(([v, t, k, c]) => ({ v, t, k, c: 'a-' + c })) });
+  // The totals 0 to 9 as buttons. The number keys work too.
+  const digits = (ask, ans, why, scene) => ({ ask, scene, ans: String(ans), why, opts: Array.from({ length: 10 }, (_, n) => ({ v: String(n), t: String(n), k: String(n) })) });
+  BJ.kit = { gen, choose, digits, mcq, near, facts, hbars, table, mc, mcs, cap, p1, p2, kc, numOpt, bank: (id, list) => list.map((b, i) => ({ key: `b|${id}|${i}`, w: 1, name: b[0], q: () => mcq(`b|${id}|${i}`, b[0], b[1], b[2], b[3], b[4]) })) };
   BJ.stars = (ok, n, pass) => ok >= n ? 3 : ok >= (n + pass) / 2 ? 2 : ok >= pass ? 1 : 0;
 })(typeof window !== 'undefined' ? window : globalThis);

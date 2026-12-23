@@ -45,13 +45,30 @@
   U.handText = cards => { const h = BJ.hand(cards); return BJ.isBJ(cards) ? 'Blackjack' : h.t > 21 ? `${h.t}, bust` : h.soft && h.t < 21 ? `Soft ${h.t}` : String(h.t); };
 
   // ---------- Chips, trays, signals ----------
-  const CHIP = { 5: 'c5', 25: 'c25', 100: 'c100', 500: 'c500' };
+  const CHIP = { 1: 'c1', 5: 'c5', 25: 'c25', 100: 'c100', 500: 'c500' };
   U.chip = (v, o) => `<span class="chip ${CHIP[v] || 'c5'} ${o || ''}" aria-hidden="true"><em>${v}</em></span>`;
   U.stack = amt => {
     const out = []; let a = amt;
-    for (const v of [500, 100, 25, 5]) while (a >= v && out.length < 9) { out.push(v); a -= v; }
+    for (const v of [500, 100, 25, 5, 1]) while (a >= v && out.length < 9) { out.push(v); a -= v; }
     return `<span class="stack" aria-hidden="true">${out.map((v, i) => `<span class="chip ${CHIP[v]}" style="--i:${i}"></span>`).join('')}</span>`;
   };
+  // One die. The pips sit on a grid of three by three.
+  const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  U.die = (n, c) => `<svg class="die ${c || ''}" viewBox="0 0 48 48" role="img" aria-label="${n}"><rect x="1.5" y="1.5" width="45" height="45" rx="9"/>${PIPS[n].map(i => `<circle cx="${12 + i % 3 * 12}" cy="${12 + Math.floor(i / 3) * 12}" r="4.3"/>`).join('')}</svg>`;
+  U.dice = (a, b, c) => `<span class="dice ${c || ''}">${U.die(a)}${U.die(b)}</span>`;
+  // The picture of a level: cards or dice.
+  U.art = (l, o) => l.dice ? U.dice(l.dice[0], l.dice[1]) : U.cards(l.art, o);
+
+  // ---------- Setting controls ----------
+  U.seg = (k, val, os, lab, a) => `<div class="seg" role="group" aria-label="${lab}">${os.map(([v, t]) => `<button data-a="${a || 'set'}" data-v="${k}:${v}" aria-pressed="${String(val) === String(v)}">${t}</button>`).join('')}</div>`;
+  U.field = (h, ctl, text) => `<div class="field"><h2>${h}</h2>${ctl}<p>${text}</p></div>`;
+  // A list of tables to choose from. items: [id, name, line, value on the right, small text].
+  U.radios = (label, cur, items) => `<div class="tables" role="radiogroup" aria-label="${label}">${items.map(([id, n, line, val, small]) => `<button role="radio" aria-checked="${cur === id}" data-a="table" data-v="${id}"><b>${n}</b><span>${line}</span><em>${val}</em><small>${small}</small></button>`).join('')}</div>`;
+  // Good and bad points. items: [good, text].
+  U.checks = items => `<ul class="checks">${items.map(([ok, t]) => `<li class="${ok ? 'good' : 'bad'}">${U.icon(ok ? 'check' : 'close')}<span>${t}</span></li>`).join('')}</ul>`;
+  U.cap = s => s[0].toUpperCase() + s.slice(1);
+  U.facts = l => `<div class="facts3">${l.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div>`;
+
   // Discard tray. used = decks already played.
   U.tray = (used, decks) => {
     const H = 132, h = Math.max(2, used / decks * H), lines = Math.max(1, Math.round(h / 3));
@@ -83,23 +100,25 @@
   // ---------- Small pictures for the lessons ----------
   // The table from above. mine = your spot, counted from the right.
   U.seatMap = mine => `<svg class="pict" viewBox="0 0 360 188" role="img" aria-label="The dealer plays the spots from your right to your left. Your spot is number ${mine}.">
-    <path d="M12 12H348C348 122 270 178 180 178S12 122 12 12Z" fill="var(--felt)" stroke="#3a1c1f" stroke-width="9"/><text x="180" y="42" text-anchor="middle" class="pt">Dealer</text>
+    <path d="M12 12H348C348 122 270 178 180 178S12 122 12 12Z" fill="var(--felt)" stroke="var(--rail)" stroke-width="9"/><text x="180" y="42" text-anchor="middle" class="pt">Dealer</text>
     ${[18, 53, 90, 127, 162].map((g, i) => { const a = g * Math.PI / 180, x = 180 + 132 * Math.cos(a), y = 30 + 108 * Math.sin(a), me = i + 1 === mine; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="19" fill="${me ? 'var(--paper)' : 'none'}" stroke="var(--line-2)" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 5).toFixed(1)}" text-anchor="middle" class="pt ${me ? 'on' : ''}">${me ? 'You' : i + 1}</text>`; }).join('')}
     <path class="trail" d="M258 62Q180 112 102 62M112 60l-10 2 4 10" /></svg>`;
-  const edgeChip = (x, y, c, w) => `<rect x="${x}" y="${y}" width="${w || 84}" height="16" rx="4" fill="${c}" stroke="#0a1f26"/><path d="M${x + 8} ${y + 8}h${(w || 84) - 16}" stroke="var(--paper)" stroke-width="8" stroke-dasharray="9 11"/>`;
+  const edgeChip = (x, y, c, w) => `<rect x="${x}" y="${y}" width="${w || 84}" height="16" rx="4" fill="${c}" stroke="var(--deep)"/><path d="M${x + 8} ${y + 8}h${(w || 84) - 16}" stroke="var(--paper)" stroke-width="8" stroke-dasharray="9 11"/>`;
   U.spotPic = k => `<svg class="pict" viewBox="0 0 360 168" aria-hidden="true"><rect x="0" y="0" width="360" height="168" rx="14" fill="var(--felt)"/>${{
     buy: `<circle cx="92" cy="92" r="48" fill="none" stroke="var(--line-2)" stroke-width="3"/><text x="92" y="97" text-anchor="middle" class="pt dim">Bets only</text>${[[-7, 196, 62], [4, 206, 72]].map(([a, x, y]) => `<g transform="rotate(${a} ${x + 60} ${y + 28})"><rect x="${x}" y="${y}" width="122" height="54" rx="4" fill="#d5e3cf" stroke="#13262c"/><rect x="${x + 7}" y="${y + 7}" width="108" height="40" rx="2" fill="none" stroke="#6f8f72"/><text x="${x + 61}" y="${y + 34}" text-anchor="middle" class="pt on">$100</text></g>`).join('')}<text x="262" y="36" text-anchor="middle" class="pt">Cash here</text>`,
     tip: `<circle cx="180" cy="112" r="42" fill="none" stroke="var(--line-2)" stroke-width="3"/>${edgeChip(150, 116, '#b3323d', 60)}${edgeChip(150, 100, '#b3323d', 60)}${edgeChip(150, 36, '#b3323d', 60)}<text x="226" y="50" class="pt">For the dealer</text><text x="236" y="118" class="pt">Your bet</text>`,
     stack: `${edgeChip(58, 112, '#20262b')}${edgeChip(58, 94, '#1d7a5f')}${edgeChip(58, 76, '#1d7a5f')}${edgeChip(58, 58, '#b3323d')}${edgeChip(58, 40, '#b3323d')}<text x="162" y="125" class="pt">$100 at the bottom</text><text x="162" y="98" class="pt">$25 in the middle</text><text x="162" y="62" class="pt">$5 on top</text>`,
   }[k]}</svg>`;
 
-  // The lettering on the felt changes with the rules, the same as on a real table.
-  U.felt = (r, id) => `<svg class="feltarc" viewBox="0 0 800 250" role="img" aria-label="Table sign: blackjack pays ${BJ.payText(r)}, dealer ${r.h17 ? 'must hit' : 'must stand on'} soft 17, insurance pays 2 to 1">
+  // The lettering on the felt. Three lines: the main rule, the second rule and one payout.
+  U.arcs = (id, [a, b, c], label) => `<svg class="feltarc" viewBox="0 0 800 250" role="img" aria-label="${label}">
     <defs><path id="${id}a" d="M40 20Q400 250 760 20"/><path id="${id}b" d="M70 66Q400 292 730 66"/><path id="${id}c" d="M110 118Q400 318 690 118"/></defs>
-    <text class="f1"><textPath href="#${id}a" startOffset="50%" text-anchor="middle">Blackjack pays ${BJ.payText(r)}</textPath></text>
-    <text class="f2"><textPath href="#${id}b" startOffset="50%" text-anchor="middle">Dealer must ${r.h17 ? 'hit soft 17' : 'stand on all 17s'}</textPath></text>
+    <text class="f1"><textPath href="#${id}a" startOffset="50%" text-anchor="middle">${a}</textPath></text>
+    <text class="f2"><textPath href="#${id}b" startOffset="50%" text-anchor="middle">${b}</textPath></text>
     <path class="f3l" d="M92 84Q400 306 708 84M126 132Q400 334 674 132"/>
-    <text class="f3"><textPath href="#${id}c" startOffset="50%" text-anchor="middle">Insurance pays 2 to 1</textPath></text></svg>`;
+    <text class="f3"><textPath href="#${id}c" startOffset="50%" text-anchor="middle">${c}</textPath></text></svg>`;
+  // On a blackjack table the lettering changes with the rules.
+  U.felt = (r, id) => U.arcs(id, [`Blackjack pays ${BJ.payText(r)}`, `Dealer must ${r.h17 ? 'hit soft 17' : 'stand on all 17s'}`, 'Insurance pays 2 to 1'], `Table sign: blackjack pays ${BJ.payText(r)}, dealer ${r.h17 ? 'must hit' : 'must stand on'} soft 17, insurance pays 2 to 1`);
 
   // ---------- Sound ----------
   let ac = null;
@@ -113,6 +132,7 @@
       else if (k === 'chip') { tone(2100, 0, 0.05, 'triangle', 0.09); tone(2900, 0.03, 0.05, 'triangle', 0.06); }
       else if (k === 'ok') { tone(660, 0, 0.12, 'sine', 0.1); tone(990, 0.07, 0.16, 'sine', 0.09); }
       else if (k === 'no') { tone(220, 0, 0.18, 'triangle', 0.14); tone(165, 0.09, 0.22, 'triangle', 0.12); }
+      else if (k === 'dice') [0, 90, 150, 230, 300].forEach((t, i) => setTimeout(() => noise(0.04, 1500 + i * 260, 0.55), t));
       else if (k === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.25, 'sine', 0.09));
     } catch (e) { /* Sound is optional. */ }
   };

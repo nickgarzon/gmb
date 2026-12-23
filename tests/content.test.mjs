@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-for (const f of ['strategy-data', 'core', 'players', 'store', 'ui', 'content', 'charts']) await import(`../docs/js/${f}.js`);
+for (const f of ['strategy-data', 'core', 'players', 'games', 'store', 'ui', 'content', 'charts']) await import(`../docs/js/${f}.js`);
 const { BJ } = globalThis, rows = [...BJ.HARD, ...BJ.SOFT, ...BJ.PAIR];
 const sets = BJ.TABLES.slice();
 for (const decks of [1, 2, 6, 8]) for (const h17 of [true, false]) for (const das of [true, false]) for (const ls of [true, false]) for (const peek of [true, false]) sets.push(BJ.normRules({ id: 'x', decks, h17, das, ls, peek, rsa: false, pay: 1.5 }));

@@ -34,7 +34,7 @@
     R = { root, kind: o.kind, level: o.level, title: o.title, done: o.done, n: 0, ok: 0, streak: 0, seen: [], again: [], wrong: [], t0: Date.now(), ms: 0, q: null, state: 'idle', timer: 0 };
     if (o.kind === 'deck') { deckStart(); return { stop }; }
     if (o.kind === 'review') { R.plan = o.keys.slice(0, 20).map(k => ({ key: k, q: () => BJ.fromKey(k) })); R.total = R.plan.length; }
-    else { R.pool = o.level.pool(ST.rules()); if (o.kind === 'test') { R.total = o.level.test.n; R.plan = planTest(R.pool, R.total); } }
+    else { R.pool = o.level.pool(BJ.game(o.level.game).rules()); if (o.kind === 'test') { R.total = o.level.test.n; R.plan = planTest(R.pool, R.total); } }
     ask();
     return { stop };
   }
@@ -97,7 +97,7 @@
     const strat = q.evs && !ok ? U.evBars(q.evs, q.ans, v) : '';
     const strip = q.show && !ok ? `<div class="recap">${q.show.map(c => `<span class="mc ${c.s === 1 || c.s === 2 ? 'red' : ''}">${BJ.rank(c)}<sub>${U.signed(BJ.tag(c))}</sub></span>`).join('')}</div>` : '';
     const isReady = R.kind === 'practice' && ready();
-    R.n--; paint(null, `<div class="fb ${ok ? 'good' : 'bad'}" role="status"><h3>${U.icon(ok ? 'check' : 'close')}${ok ? 'Correct' : right ? `The answer is ${right.length < 40 ? right : 'marked above'}` : 'Not this signal'}</h3><p>${q.why}</p>${strip}${strat}<div class="row"><button class="go" data-a="go">Continue<kbd>Space</kbd></button>${isReady ? '<button class="txt" data-a="totest">Take the test now</button>' : ''}</div></div>`); R.n++;
+    R.n--; paint(null, `<div class="fb ${ok ? 'good' : 'bad'}" role="status"><h3>${U.icon(ok ? 'check' : 'close')}${ok ? 'Correct' : right ? right.length < 44 ? `Answer: ${right}` : 'The answer is marked above' : 'Not this signal'}</h3><p>${q.why}</p>${strip}${strat}<div class="row"><button class="go" data-a="go">Continue<kbd>Space</kbd></button>${isReady ? '<button class="txt" data-a="totest">Take the test now</button>' : ''}</div></div>`); R.n++;
   }
   function go() { if (!R || R.state !== 'fb') return; clearTimeout(R.auto); if (R.plan && R.n >= R.total) return end(); ask(); }
   function end() {
