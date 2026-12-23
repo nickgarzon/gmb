@@ -139,11 +139,11 @@
     ],
     cost: [
       ['What does house edge mean?', 'The average part of each first bet that the casino keeps', ['The chance that you lose a hand', 'The amount you lose each hour', 'The fee to sit down'], 'An edge of 0.6% means an average loss of 60 cents for each $100 of first bets.'],
-      ['A side bet pays 25 to 1. What is usually true?', 'Its house edge is much higher than the main game', ['It is a good way to win money back', 'It lowers the house edge', 'It has no house edge'], 'Side bets have large payouts and a large house edge, often between 3% and 15%. Skip them.'],
+      ['A side bet pays 25 to 1. What is usually true?', 'Its house edge is much higher than the main game', ['It is a good way to win money back', 'It lowers the house edge', 'It has no house edge'], 'Side bets have large payouts and a large house edge, often between 3% and 25%. Skip them.'],
       ['You have no information about the count. Do you take insurance?', 'No, never', ['Yes, on a hand of 20', 'Yes, on a blackjack', 'Yes, against every ace'], 'In a six deck game, insurance loses about 7% of the insurance bet on average.'],
       ['Two tables have the same rules. One has 7 players and one has 2. You bet $25 on each hand. Where is your expected loss each hour lower?', 'At the full table', ['At the table with 2 players', 'It is the same'], 'A full table is slower. Fewer hands each hour means less money lost to the house edge.'],
       ['A single deck table pays 6 to 5. A six deck table pays 3 to 2. Which is better?', 'Six decks at 3 to 2', ['One deck at 6 to 5', 'They are equal'], 'The 6 to 5 payout costs you about 1.4%. That is far more than you gain from one deck.'],
-      ['What gives you the largest reduction in the house edge?', 'Correct basic strategy on every hand', ['A lucky seat', 'A change of table after a loss', 'Larger bets after a win'], 'Typical casual players give up an extra 1% to 2% because of mistakes.'],
+      ['What gives you the largest reduction in the house edge?', 'Correct basic strategy on every hand', ['A lucky seat', 'A change of table after a loss', 'Larger bets after a win'], 'Simple habits cost far more than the rules do. A player who never risks a bust gives up almost 4%. A player who copies the dealer gives up more than 5%.'],
     ],
     bank: [
       ['You lost four hands in a row. What is your next bet?', 'The same unit as before', ['Double, to win it back', 'Half, because you are cold', 'All of your chips'], 'Cards do not remember your last hand. Your bet size must not follow your results.'],
@@ -334,7 +334,7 @@
     { id: 'cost', track: 'money', name: 'Pick the right game', goal: 'Know what each table costs each hour.', art: kc('Ks Ad'), test: { n: 12, pass: 10 }, pool: costPool, lesson: () => [
       { h: 'The same game has many prices', p: 'All of these tables look the same from the aisle. The payout makes the largest difference.', v: edgeBars() },
       { h: 'Work out the price', p: 'Average loss each hour = bet \u00d7 hands each hour \u00d7 house edge. At $15 and 80 hands each hour:', v: `<table class="plain"><thead><tr><th>Table</th><th>Edge</th><th>Loss each hour</th></tr></thead><tbody>${['high6', 'strip6', 'strip65'].map(BJ.table).map(t => `<tr><td>${t.name}</td><td>${p2(BJ.edge(t))}</td><td>$${(15 * 80 * BJ.edge(t)).toFixed(2)}</td></tr>`).join('')}</tbody></table>` },
-      { h: 'Side bets are expensive', p: 'Pairs, 21+3 and similar bets have big payouts and a much larger house edge than the main game, often between 3% and 15%. Skip them. Insurance is also a side bet.' },
+      { h: 'Side bets are expensive', p: 'Pairs, 21+3 and similar bets have big payouts and a much larger house edge than the main game, often between 3% and 25%. Skip them. Insurance is also a side bet.' },
     ] },
     { id: 'bank', track: 'money', name: 'Bankroll control', goal: 'Bring enough, bet small, stop on plan.', art: kc('5d 5c'), test: { n: 12, pass: 10 }, pool: bankrollPool, sim: true, lesson: () => [
       { h: 'Think in units', p: 'One unit is your normal bet. Keep it the same on every hand until you learn to count. Your session bank is the money you take to one table. Bring 30 to 40 units and plan about 2 hours, which is about 160 hands. After that, it is easy to get tired and make mistakes.', v: bustTable() },

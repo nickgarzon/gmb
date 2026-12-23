@@ -23,6 +23,17 @@ Change `VERSION` in `docs/sw.js` with each release. Devices then download the ne
 | Index numbers | Published Hi-Lo indices, checked with `tools/check-indices.mjs` |
 | Value of counting | `tools/sim-counting.mjs` |
 
+These numbers were compared with [Wizard of Odds](https://wizardofodds.com/games/blackjack/):
+
+| Item | Result |
+| --- | --- |
+| Six strategy charts (1, 2, and 4 to 8 decks; dealer hits or stands on soft 17) | Every cell agrees, with and without double after split and surrender |
+| Two-card expected values (6 decks H17 and S17, 2 decks H17) | Largest difference 0.0001 of a bet |
+| House edge of the ten tables in the app | Largest difference 0.015 percentage points |
+| Illustrious 18 and Fab 4, dealer stands on soft 17 | All 22 numbers agree |
+
+The index numbers for a dealer who hits soft 17 are not in that table. They come from `tools/check-indices.mjs`. The true count is rounded down in this app, but the site rounds it to the nearest number.
+
 ## Tests
 
 ```bash

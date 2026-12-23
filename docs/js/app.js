@@ -162,11 +162,12 @@
       ${cu ? `<div class="custom">${sg('decks', [[1, '1'], [2, '2'], [6, '6'], [8, '8']], 'Decks')}${sg('h17', [[true, 'Hits'], [false, 'Stands']], 'Dealer on soft 17')}${sg('das', [[true, 'Yes'], [false, 'No']], 'Double after split')}${sg('ls', [[true, 'Yes'], [false, 'No']], 'Late surrender')}${sg('rsa', [[true, 'Yes'], [false, 'No']], 'Resplit aces')}${sg('pay', [[1.5, '3 to 2'], [1.2, '6 to 5']], 'Blackjack pays')}${sg('peek', [[true, 'Yes'], [false, 'No']], 'Dealer checks for blackjack')}</div>` : ''}
       <h2>Practice</h2><div class="cf"><span>Daily goal</span>${seg('goal', p.goal, [15, 30, 60, 100].map(x => [x, x]), 'Daily goal')}</div><div class="cf"><span>Sound</span>${seg('sound', p.sound, [[true, 'On'], [false, 'Off']], 'Sound')}</div><div class="cf"><span>Table speed</span>${seg('speed', p.speed, [[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']], 'Table speed')}</div><div class="cf"><span>Touch signals at the table</span>${seg('signals', p.signals, [[true, 'On'], [false, 'Off']], 'Touch signals')}</div><p class="note">With touch signals on, tap the felt to hit and swipe across it to stand.</p>
       <h2>Offline use</h2><p id="offline">${offlineText()}</p>
-      <h2>Backup</h2><p>Your progress stays on this device only. Use a backup to move it to another device.</p>${ST.broken ? '<p class="lockmsg">This browser does not let the trainer save your progress. Private browsing can cause this.</p>' : ''}<div class="row left"><button class="txt" data-a="save">Save a backup file</button><button class="txt" data-a="copy">Copy as text</button><button class="txt" data-a="load">Restore a backup</button></div>
-      <h2>Sources</h2><p>The charts, house edge and index numbers come from calculations and simulations in this project. The rules and strategy were compared with <a href="https://wizardofodds.com/games/blackjack/">Wizard of Odds</a>. This is a trainer with play money. It is not connected to a casino.</p><p>If gambling stops being fun, call 1-800-GAMBLER (US, free, 24 hours).</p>
+      <h2>Backup</h2><p>Your progress stays on this device only. Use a backup to move it to another device.</p>${ST.broken ? '<p class="lockmsg">This browser does not let the trainer save your progress. Private browsing can cause this.</p>' : ''}<div class="row left">${framed ? '' : '<button class="txt" data-a="save">Save a backup file</button>'}<button class="txt" data-a="copy">Copy as text</button><button class="txt" data-a="load">Restore a backup</button></div>
+      <h2>Sources</h2><p>The charts, house edge and index numbers come from calculations and simulations in this project. The charts, card values, house edges and index numbers were compared with <a href="https://wizardofodds.com/games/blackjack/">Wizard of Odds</a>. This is a trainer with play money. It is not connected to a casino.</p><p>If gambling stops being fun, call 1-800-GAMBLER (US, free, 24 hours).</p>
       <p><button class="txt danger" data-a="reset">Delete all progress</button></p>`;
   }
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const framed = self !== top; // Inside another page, downloads and offline storage are blocked.
   let offlineReady = false;
   function offlineText() {
     if (location.protocol === 'file:') return 'You opened the trainer from a file. It works without a connection. Keep the full folder together.';
@@ -235,7 +236,7 @@
   // ---------- Start ----------
   addEventListener('hashchange', route);
   route();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  if (!framed && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { offlineReady = true; const o = $('#offline'); if (o) o.textContent = offlineText(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }).catch(() => {});
   }
 }
