@@ -1,0 +1,12 @@
+{
+  "name": "Table Ready blackjack trainer",
+  "short_name": "Table Ready",
+  "description": "Learn blackjack basic strategy, table play, bankroll control and card counting. Works offline.",
+  "id": "./", "start_url": "./index.html", "scope": "./",
+  "display": "standalone", "background_color": "#0d262e", "theme_color": "#0d262e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
