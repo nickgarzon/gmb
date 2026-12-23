@@ -7,6 +7,7 @@
   // D describes one game:
   //   id, unit ('hand' or 'roll'), sit(prefs) -> { min, bank, about, busy }, exam -> the same values for the test
   //   start(T, saved), save(T) -> game fields for the saved session, felt(T) and dock(T) -> html, act(T, a, v), key(T, k)
+  //   seat, sat, stood -> words for the report and the dialogs (a craps table has places, not seats)
   //   mid(T) -> text when a round is in play, options(T), report(T), broke(T) -> [title, text] or null
   BJ.makeLive = D => {
     let T = null;
@@ -106,7 +107,7 @@
     function who(v) {
       const b = T.crowd && T.crowd.at(+v); if (!b) return;
       const k = T.crowd.kind(b);
-      U.sheet(`<h2>${b.name}</h2><p>${k.name}. ${k.text}.</p><p>${b.rounds ? `${U.count(b.rounds, D.unit)} at the table, ${b.total ? `${b.total > 0 ? 'up' : 'down'} ${U.money(Math.abs(Math.round(b.total)))}` : 'even'}.` : 'This player just sat down.'}</p><div class="row"><button class="go" data-s="close">Close</button></div>`);
+      U.sheet(`<h2>${b.name}</h2><p>${k.name}. ${k.text}.</p><p>${b.rounds ? `${U.count(b.rounds, D.unit)} at the table, ${b.total ? `${b.total > 0 ? 'up' : 'down'} ${U.money(Math.abs(Math.round(b.total)))}` : 'even'}.` : `This player just ${D.sat || 'sat down'}.`}</p><div class="row"><button class="go" data-s="close">Close</button></div>`);
     }
     // The people part of the report: the style and what it costs.
     const people = (S, head, cell) => { const l = S.crowd ? S.crowd.all().sort((a, b) => b.rounds - a.rounds).slice(0, 14) : []; return l.length ? `<h2>Who ${D.stood || 'sat'} with you</h2><p>${D.peopleText}</p><table class="plain people"><thead><tr><th>Player</th><th>Style</th><th>${head}</th><th>Result</th></tr></thead><tbody>${l.map(b => `<tr><td>${b.name}<small>${U.count(b.rounds, D.unit)}</small></td><td>${S.crowd.kind(b).name}<small>${S.crowd.kind(b).note}</small></td><td>${cell(b)}</td><td>${U.gain(Math.round(b.total))}</td></tr>`).join('')}</tbody></table>` : ''; };
@@ -116,7 +117,7 @@
       if (!T || T.over) return;
       if (!T.free) return U.sheet('<h2>Stop this test?</h2><p>Your answers so far do not count.</p><div class="row"><button class="go" data-s="close">Continue the test</button><button class="txt" data-s="stop">Stop</button></div>', v => { if (v !== 'stop') return; const S = T; S.live = false; T = null; U.closeSheet(); S.done({ mode: S.mode, S: null }); return false; });
       const mid = D.mid(T);
-      U.sheet(`<h2>Leave the table?</h2><p>You can keep your seat and continue later. If you cash out, the session ends${T.hands ? ' and you get your report' : ''}.${mid ? ' ' + mid : ''}</p><div class="row"><button class="go" data-s="keep">Keep my seat</button><button class="txt" data-s="out">Cash out</button></div>`, v => {
+      U.sheet(`<h2>Leave the table?</h2><p>You can keep your ${D.seat || 'seat'} and continue later. If you cash out, the session ends${T.hands ? ' and you get your report' : ''}.${mid ? ' ' + mid : ''}</p><div class="row"><button class="go" data-s="keep">Keep my ${D.seat || 'seat'}</button><button class="txt" data-s="out">Cash out</button></div>`, v => {
         if (v === 'keep') { const S = T; if (!D.locked || !D.locked(S)) keep(); S.live = false; T = null; U.closeSheet(); BJ.store.flush(); S.done({ mode: 'free', S, html: null }); return false; }
         if (v === 'out') { U.closeSheet(); finish(); return false; }
       });

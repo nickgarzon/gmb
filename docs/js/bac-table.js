@@ -119,7 +119,7 @@
     if (T.shoe.over) { if (T.owed) { text += ` That was the last hand of the shoe. The dealer collects ${U.money(T.owed)} commission.`; T.bank -= T.owed; T.owed = 0; } else text += ' That was the last hand of the shoe.'; } else if (T.shoe.last) text += ' The cut card is out. One more hand.';
     T.note = [wrong, text].filter(Boolean).join(' '); T.news = []; T.busy = false;
     const b = T.bank; T.bank = b - T.owed; L.round(); T.bank = b; if (T.free) L.keep(); // The chart shows your chips after the commission.
-    if (!T.free && T.bank - T.owed < T.min) { T.bank = T.buy; T.owed = 0; T.note += ' Your session bank is gone. For this test you get a new one.'; }
+    if (!T.free && T.bank - T.owed < T.min) { T.buy += D.exam.bank - T.bank + T.owed; T.bank = D.exam.bank; T.owed = 0; T.note += ' Your session bank is gone. For this test you get a new one.'; }
     U.sound(net > 0 ? 'chip' : ''); L.paint(); await L.nap(900); if (T.live && idle(T) && !T.busy) L.timeToStop();
   }
   const bars = (r, ks) => `<div class="hbars fit">${['B', 'P', ...ks].map(k => `<div><span>${BC.BETS[k].name}</span><span class="track"><i style="width:${Math.max(1, BC.edge(r, k) / 0.3 * 100)}%"></i></span><b>${(BC.edge(r, k) * 100).toFixed(1)}%</b></div>`).join('')}</div>`;

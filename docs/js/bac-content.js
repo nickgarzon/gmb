@@ -311,6 +311,6 @@
     lead: 'A full session at a baccarat table. Other players sit down, follow their systems and leave when they want.',
     hero: () => { const r = rules(); return U.arcs('bh', ['Closest to 9 wins', { comm: 'Banker pays 1 to 1, less 5% commission', ez: 'No commission. Banker three-card 7 is a push', half: 'No commission. Banker 6 pays 1 to 2' }[r.kind], 'Tie pays 8 to 1'], 'Table sign: closest to 9 wins, tie pays 8 to 1'); },
     prefs: () => set().prefs, stats: () => set().play, get free() { return set().free; }, set free(x) { set().free = x; },
-    tableName: id => BC.table(id).name, decided: 'decisions', reviewText: 'Review missed calls',
+    tableName: id => BC.table(id).name, variants: () => BC.TABLES.map(t => t.id), decided: 'decisions', reviewText: 'Review missed calls',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

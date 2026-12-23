@@ -38,7 +38,7 @@
     const st = S().levels[l.id];
     return `<section class="hero"><div class="table">${g.hero()}<div class="heroin">${U.art(l, { deal: true })}
         <h1>${c ? l.name : 'You are table ready'}</h1><p>${c ? l.goal : `You passed all ${L.length} levels. Keep your skills with the daily review and free play.`}</p>
-        <div class="row">${c ? `<a class="go" href="#level-${l.id}">${st && (st.learn || st.recent.length) ? 'Continue' : 'Start'} level ${l.n}</a>` : ''}<a class="${c ? 'txt' : 'go'}" href="#play">${g.free ? 'Return to your seat' : 'Free play'}</a></div></div></div></section>
+        <div class="row">${c ? `<a class="go" href="#level-${l.id}">${st && (st.learn || st.recent.length) ? 'Continue' : 'Start'} level ${l.n}</a>` : ''}<a class="${c ? 'txt' : 'go'}" href="#play">${g.free ? `Return to your ${g.seat || 'seat'}` : 'Free play'}</a></div></div></div></section>
       <section class="today"><div class="ring" style="--p:${part * 100}" role="img" aria-label="${t.n} of ${goal} answers today"><b>${t.n}</b></div><div><h2>${t.n >= goal ? 'Daily goal complete' : `${goal - t.n} more to your daily goal`}</h2><p>${streak ? `${U.count(streak, 'day')} in a row.${due ? '' : ' Nothing is due for review.'}` : 'Short daily practice works better than one long session.'}</p></div>
         ${due ? `<button class="go" data-a="review">Review ${Math.min(20, due)} due</button>` : ''}</section>
       ${g.tracks.map(k => { const ls = L.filter(x => x.track === k.id), done = ls.filter(x => stars(x.id)).length; return `<section class="track"><header><h2>${k.name}</h2><p>${k.text}</p><span>${done} of ${ls.length}</span></header><ol>${ls.map(x => { const o = isOpen(x), cur = c && x.id === c.id; return `<li class="${stars(x.id) ? 'done' : cur ? 'cur' : o ? '' : 'locked'}"><a href="#level-${x.id}"><span class="spot">${stars(x.id) ? chipsFor(stars(x.id)) : o ? x.n : icon('lock')}</span><span class="nm"><b>${x.name}</b><small>${x.goal}</small></span></a></li>`; }).join('')}</ol></section>`; }).join('')}`;
@@ -112,7 +112,7 @@
   function play() {
     const g = G(), f = g.free, w = g.unit || 'hand';
     return `<h1>Free play</h1><p class="lead">${g.lead}</p>
-      ${f ? `<section class="resume"><div><h2>Your seat is still open</h2><p>${f.about ? `${f.hands} of about ${f.about} ${w}s played` : `${U.count(f.hands, w)} played`}. You have ${U.money(f.bank)}. ${f.dec ? `${U.pct(f.ok, f.dec)}% correct ${g.decided || 'plays'}.` : ''}</p></div><button class="go" data-a="resume">Return to the table</button></section>` : ''}
+      ${f ? `<section class="resume"><div><h2>Your ${g.seat || 'seat'} is still open</h2><p>${f.about ? `${f.hands} of about ${f.about} ${w}s played` : `${U.count(f.hands, w)} played`}. You have ${U.money(g.chips ? g.chips(f) : f.bank)}. ${f.dec ? `${U.pct(f.ok, f.dec)}% correct ${g.decided || 'plays'}.` : ''}</p></div><button class="go" data-a="resume">Return to the table</button></section>` : ''}
       <section class="setup">${g.play()}</section>
       <div class="row start"><button class="${f ? 'txt' : 'go'}" data-a="sit">${f ? 'Start a new session' : g.sit || 'Sit down'}</button></div>`;
   }
