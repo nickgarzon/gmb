@@ -63,7 +63,7 @@
 
   function head() {
     const r = R; let mid;
-    if (r.kind === 'practice') { const rec = ST.level(r.level.id).recent, ok = rec.reduce((a, b) => a + b, 0); mid = `<div class="tprog"><span>${rec.length < 20 ? `${20 - rec.length} more answers to check your level` : `${ok} of your last 20 correct`}</span><i class="${ready() ? 'full' : ''}"><b style="width:${ok * 5}%"></b><u style="left:90%"></u></i></div>`; }
+    if (r.kind === 'practice') { const rec = ST.level(r.level.id).recent, ok = rec.reduce((a, b) => a + b, 0); mid = `<div class="tprog"><span>${rec.length < 20 ? `${rec.length} of 20 answers, ${ok} correct` : `${ok} of your last 20 correct${ready() ? '. Ready for the test.' : ''}`}</span><i class="${ready() ? 'full' : ''}"><b style="width:${ok * 5}%"></b><u style="left:90%"></u></i></div>`; }
     else mid = `<div class="tprog"><span>${r.title || r.level.name}: ${Math.min(r.n + 1, r.total)} of ${r.total}</span><i><b style="width:${r.n / r.total * 100}%"></b></i></div>`;
     return `<header class="tbar"><button class="icb" data-a="quit" aria-label="Stop">${U.icon('close')}</button>${mid}<span class="run-s">${r.streak >= 3 ? r.streak + ' in a row' : ''}</span></header>`;
   }
@@ -73,9 +73,11 @@
     const q = R.q, sec = R.kind === 'test' && R.level.test.sec;
     const sc = sceneHtml || (q.scene ? q.scene(R.kind === 'practice' || R.kind === 'review' ? 'practice' : 'test') : '');
     const asking = R.state === 'ask' || R.state === 'fb';
-    const opts = !asking ? '' : q.num ? (R.state === 'ask' ? pad() : '') : q.gest ? '' : `<div class="opts ${q.acts ? 'acts' : q.pics ? 'pics' : q.opts.every(o => o.t.length < 9) ? 'short' : ''}">${q.opts.map((o, i) => { const st = R.state === 'fb' ? (o.v === q.ans ? 'yes' : o.v === R.mine ? 'nope' : 'dim') : ''; return `<button class="${q.acts ? 'act ' + o.c : 'opt'} ${st}" data-a="ans" data-v="${o.v}" ${o.off || R.state === 'fb' ? 'disabled' : ''}>${o.pic || ''}<span>${o.t}</span>${o.s ? `<small>${o.s}</small>` : ''}${st === 'yes' ? U.icon('check') : st === 'nope' ? U.icon('close') : `<kbd>${q.acts ? o.v : o.k ? o.k.toUpperCase() : i + 1}</kbd>`}</button>`; }).join('')}</div>`;
-    R.root.innerHTML = `<section class="run ${R.kind}">${head()}${sec && R.state === 'ask' ? `<div class="clock" style="--t:${sec}s"><i></i></div>` : ''}
-      <div class="stage" ${q.gest && R.state === 'ask' ? 'data-pad' : ''}>${sc}${asking ? `<h2 class="ask">${q.ask}</h2>` : ''}${q.gest && R.state === 'ask' ? `<p class="note">Tap the table to hit. Swipe across it to stand.</p><div class="row small"><button class="txt" data-a="ans" data-v="H">I tap the felt</button><button class="txt" data-a="ans" data-v="S">I wave across</button></div>` : ''}</div>
+    // After the answer, small screens show only the right answer and your answer, so the reason fits.
+    const kind = q.acts ? 'acts' : q.pics ? 'pics' : q.opts && q.opts.every(o => o.t.length < 9) ? 'short' : '', drop = kind === 'pics' || !kind ? 'drop' : '';
+    const opts = !asking ? '' : q.num ? (R.state === 'ask' ? pad() : '') : q.gest ? '' : `<div class="opts ${kind} ${drop}">${q.opts.map((o, i) => { const st = R.state === 'fb' ? (o.v === q.ans ? 'yes' : o.v === R.mine ? 'nope' : 'dim') : ''; return `<button class="${q.acts ? 'act ' + o.c : 'opt'} ${st}" data-a="ans" data-v="${o.v}" ${o.off || R.state === 'fb' ? 'disabled' : ''}>${o.pic || ''}<span>${o.t}</span>${o.s ? `<small>${o.s}</small>` : ''}${st === 'yes' ? U.icon('check') : st === 'nope' ? U.icon('close') : `<kbd>${q.acts ? o.v : o.k ? o.k.toUpperCase() : i + 1}</kbd>`}</button>`; }).join('')}</div>`;
+    R.root.innerHTML = `<section class="run ${R.kind} ${R.state === 'fb' ? 'answered' : ''} ${R.state === 'flash' ? 'dealing' : ''}">${head()}${sec ? `<div class="clock" style="--t:${sec}s">${R.state === 'ask' ? '<i></i>' : ''}</div>` : ''}
+      <div class="stage" ${q.gest && R.state === 'ask' ? 'data-pad' : ''}>${sc}${asking ? `<h2 class="ask">${q.ask}</h2>` : ''}${q.gest && R.state === 'ask' ? `<p class="note">Tap the table to hit. Swipe across it to stand.</p><div class="row small"><button class="txt" data-a="ans" data-v="H">I tap the felt<kbd>H</kbd></button><button class="txt" data-a="ans" data-v="S">I wave across<kbd>S</kbd></button></div>` : ''}</div>
       ${opts}${fb || ''}</section>`;
     if (R.state === 'fb') { const n = $('.fb .go', R.root); if (n) n.focus({ preventScroll: false }); }
   }
@@ -109,18 +111,19 @@
   function deckStart() {
     R.deck = BJ.newShoe(1); R.i = -1; R.state = 'deck'; R.per = R.per || 2; deckPaint();
   }
+  const deckHead = w => `<header class="tbar"><button class="icb" data-a="quit" aria-label="Stop">${U.icon('close')}</button><div class="tprog"><span>Deck countdown</span><i><b style="width:${w}%"></b></i></div><span class="run-s"></span></header>`;
   function deckPaint() {
     const best = ST.s.best.deck;
     const body = R.i < 0 ? `<div class="stage"><h2>Deck countdown</h2><p>One card stays hidden. Count the other 51 cards. Then use your count to find the value of the hidden card: a complete deck adds to 0.</p><p>Tap the cards or press Space for the next ones. The target is 30 seconds.${best ? ` Your best time is ${best.toFixed(1)} seconds.` : ''}</p><div class="seg" role="group" aria-label="Cards at one time">${[1, 2, 3].map(n => `<button data-a="per" data-v="${n}" aria-pressed="${R.per === n}">${n} at a time</button>`).join('')}</div><div class="row"><button class="go" data-a="dgo">Start</button></div></div>`
-      : R.i < 51 ? `<button class="stage deckstage" data-a="dnext" aria-label="Next cards">${U.cards(R.deck.slice(R.i, Math.min(51, R.i + R.per)), { cc: 'big' })}<span class="note">${51 - R.i} cards left</span></button>`
+      : R.i < 51 ? `<button class="stage deckstage" data-a="dnext" aria-label="Next cards">${U.cards(R.deck.slice(R.i, Math.min(51, R.i + R.per)), { cc: 'big' })}<span class="note">${U.count(51 - R.i, 'card')} left</span></button>`
         : `<div class="stage"><h2 class="ask">What is the value of the hidden card?</h2></div><div class="opts short">${[-1, 0, 1].map((n, i) => `<button class="opt" data-a="dend" data-v="${n}"><span>${U.signed(n)}</span><kbd>${i + 1}</kbd></button>`).join('')}</div>`;
-    R.root.innerHTML = `<section class="run deck"><header class="tbar"><button class="icb" data-a="quit" aria-label="Stop">${U.icon('close')}</button><div class="tprog"><span>Deck countdown</span><i><b style="width:${Math.max(0, R.i) / 51 * 100}%"></b></i></div><span class="run-s"></span></header>${body}</section>`;
+    R.root.innerHTML = `<section class="run deck">${deckHead(Math.max(0, R.i) / 51 * 100)}${body}</section>`;
   }
   function deckNext() { if (R.i < 0) { R.i = 0; R.t1 = Date.now(); } else R.i += R.per; if (R.i >= 51) { R.i = 51; R.took = (Date.now() - R.t1) / 1000; } else U.sound('card'); deckPaint(); }
   function deckEnd(v) {
     const last = R.deck[51], ok = +v === BJ.tag(last), t = R.took, old = ST.s.best.deck;
     if (ok && (!old || t < old)) ST.s.best.deck = t; ST.answer('g|running|d', ok); if (ok) ST.xp(10); ST.log({ k: 'deck', id: 'running', n: 1, ok: ok ? 1 : 0, sec: Math.round(t), pass: ok && t <= 30 }); U.sound(ok ? 'win' : 'no');
-    R.root.innerHTML = `<section class="run deck"><div class="stage"><h2>${ok ? 'Correct count' : 'The count was not right'}</h2>${U.cards([last], { cc: 'big' })}<p>The hidden card is ${U.signed(BJ.tag(last))}, so your count must end at ${U.signed(-BJ.tag(last))}. You took ${t.toFixed(1)} seconds.${ok ? (t <= 30 ? ' That is fast enough for a real table.' : ' Try to get to 30 seconds.') : ' Go slower. Accuracy comes first.'}</p><div class="row"><button class="go" data-a="dagain">Again</button><button class="txt" data-a="quit">Finish</button></div></div></section>`;
+    R.root.innerHTML = `<section class="run deck">${deckHead(100)}<div class="stage"><h2>${ok ? 'Correct count' : 'The count was not right'}</h2>${U.cards([last], { cc: 'big' })}<p>The hidden card is ${U.signed(BJ.tag(last))}, so your count must end at ${U.signed(-BJ.tag(last))}. You took ${t.toFixed(1)} seconds.${ok ? (t <= 30 ? ' That is fast enough for a real table.' : ' Try to get to 30 seconds.') : ' Go slower. Accuracy comes first.'}</p><div class="row"><button class="go" data-a="dagain">Again</button><button class="txt" data-a="quit">Finish</button></div></div></section>`;
     R.state = 'deckdone';
   }
 
@@ -138,6 +141,7 @@
     if (k === 'Escape') { onAct('quit'); return true; }
     if (R.kind === 'deck') { if (k === ' ' || k === 'Enter') { if (R.state === 'deckdone') deckStart(); else if (R.i < 51) deckNext(); return true; } if (R.state === 'deck' && R.i >= 51 && /^[123]$/.test(k)) { deckEnd(+k - 2); return true; } return false; }
     if (R.state === 'fb' && (k === ' ' || k === 'Enter')) { go(); return true; }
+    if (R.state === 'ask' && R.q.gest && (k === 'h' || k === 's')) { answer(k.toUpperCase()); return true; }
     if (R.state === 'ask' && R.q.opts) { const i = R.q.opts.findIndex((o, j) => (o.k || String(j + 1)) === k && !o.off); if (i >= 0) { answer(R.q.opts[i].v); return true; } }
     return false;
   }

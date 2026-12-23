@@ -6,8 +6,10 @@
   U.$$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   U.wait = ms => new Promise(r => setTimeout(r, ms));
   U.calm = () => g.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  U.money = n => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  U.money = n => (n < 0 ? '\u2212' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   U.signed = n => n > 0 ? '+' + n : n < 0 ? '\u2212' + Math.abs(n) : '0';
+  U.gain = n => (n > 0 ? '+' : '') + U.money(n);
+  U.count = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
   U.pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 
   // ---------- Icons ----------
@@ -78,6 +80,19 @@
   };
   U.signal = k => `<svg class="signal" viewBox="0 0 120 146" aria-hidden="true">${SIG[k]}</svg>`;
 
+  // ---------- Small pictures for the lessons ----------
+  // The table from above. mine = your spot, counted from the right.
+  U.seatMap = mine => `<svg class="pict" viewBox="0 0 360 188" role="img" aria-label="The dealer plays the spots from your right to your left. Your spot is number ${mine}.">
+    <path d="M12 12H348C348 122 270 178 180 178S12 122 12 12Z" fill="var(--felt)" stroke="#3a1c1f" stroke-width="9"/><text x="180" y="42" text-anchor="middle" class="pt">Dealer</text>
+    ${[18, 53, 90, 127, 162].map((g, i) => { const a = g * Math.PI / 180, x = 180 + 132 * Math.cos(a), y = 30 + 108 * Math.sin(a), me = i + 1 === mine; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="19" fill="${me ? 'var(--paper)' : 'none'}" stroke="var(--line-2)" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 5).toFixed(1)}" text-anchor="middle" class="pt ${me ? 'on' : ''}">${me ? 'You' : i + 1}</text>`; }).join('')}
+    <path class="trail" d="M258 62Q180 112 102 62M112 60l-10 2 4 10" /></svg>`;
+  const edgeChip = (x, y, c, w) => `<rect x="${x}" y="${y}" width="${w || 84}" height="16" rx="4" fill="${c}" stroke="#0a1f26"/><path d="M${x + 8} ${y + 8}h${(w || 84) - 16}" stroke="var(--paper)" stroke-width="8" stroke-dasharray="9 11"/>`;
+  U.spotPic = k => `<svg class="pict" viewBox="0 0 360 168" aria-hidden="true"><rect x="0" y="0" width="360" height="168" rx="14" fill="var(--felt)"/>${{
+    buy: `<circle cx="92" cy="92" r="48" fill="none" stroke="var(--line-2)" stroke-width="3"/><text x="92" y="97" text-anchor="middle" class="pt dim">Bets only</text>${[[-7, 196, 62], [4, 206, 72]].map(([a, x, y]) => `<g transform="rotate(${a} ${x + 60} ${y + 28})"><rect x="${x}" y="${y}" width="122" height="54" rx="4" fill="#d5e3cf" stroke="#13262c"/><rect x="${x + 7}" y="${y + 7}" width="108" height="40" rx="2" fill="none" stroke="#6f8f72"/><text x="${x + 61}" y="${y + 34}" text-anchor="middle" class="pt on">$100</text></g>`).join('')}<text x="262" y="36" text-anchor="middle" class="pt">Cash here</text>`,
+    tip: `<circle cx="180" cy="112" r="42" fill="none" stroke="var(--line-2)" stroke-width="3"/>${edgeChip(150, 116, '#b3323d', 60)}${edgeChip(150, 100, '#b3323d', 60)}${edgeChip(150, 36, '#b3323d', 60)}<text x="226" y="50" class="pt">For the dealer</text><text x="236" y="118" class="pt">Your bet</text>`,
+    stack: `${edgeChip(58, 112, '#20262b')}${edgeChip(58, 94, '#1d7a5f')}${edgeChip(58, 76, '#1d7a5f')}${edgeChip(58, 58, '#b3323d')}${edgeChip(58, 40, '#b3323d')}<text x="162" y="125" class="pt">$100 at the bottom</text><text x="162" y="98" class="pt">$25 in the middle</text><text x="162" y="62" class="pt">$5 on top</text>`,
+  }[k]}</svg>`;
+
   // The lettering on the felt changes with the rules, the same as on a real table.
   U.felt = (r, id) => `<svg class="feltarc" viewBox="0 0 800 250" role="img" aria-label="Table sign: blackjack pays ${BJ.payText(r)}, dealer ${r.h17 ? 'must hit' : 'must stand on'} soft 17, insurance pays 2 to 1">
     <defs><path id="${id}a" d="M40 20Q400 250 760 20"/><path id="${id}b" d="M70 66Q400 292 730 66"/><path id="${id}c" d="M110 118Q400 318 690 118"/></defs>
@@ -104,16 +119,20 @@
 
   // ---------- Dialog and short messages ----------
   let last = null;
+  const toastTo = p => { const t = $('#toast'); if (t.parentNode !== p) p.append(t); };
   U.sheet = (html, onAct) => {
-    const d = $('#sheet'); last = document.activeElement;
+    const d = $('#sheet'), a = document.activeElement, same = d.open && a && d.contains(a) ? a.dataset.s : null;
+    if (!d.open) last = a;
+    toastTo(document.body);
     d.innerHTML = `<div class="sheet-in">${html}</div>`;
     d.onclick = e => { const b = e.target.closest('[data-s]'); if (b) { const v = b.dataset.s; if (!onAct || onAct(v, d) !== false) U.closeSheet(); } else if (e.target === d && !d.dataset.hold) { if (onAct) onAct('close', d); U.closeSheet(); } };
     d.oncancel = e => { e.preventDefault(); if (d.dataset.hold) return; if (onAct) onAct('close', d); U.closeSheet(); };
-    if (!d.open) d.showModal();
+    if (!d.open) d.showModal(); else { const b = same && U.$$('[data-s]', d).find(x => x.dataset.s === same); if (b) b.focus({ preventScroll: true }); }
   };
-  U.closeSheet = () => { const d = $('#sheet'); delete d.dataset.hold; if (d.open) d.close(); if (last && last.isConnected) last.focus({ preventScroll: true }); };
+  U.closeSheet = () => { const d = $('#sheet'); delete d.dataset.hold; toastTo(document.body); if (d.open) d.close(); if (last && last.isConnected) last.focus({ preventScroll: true }); };
   let tt = 0;
-  U.toast = (msg, c) => { const t = $('#toast'); t.className = 'show ' + (c || ''); t.textContent = msg; clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, 2600); };
+  // An open dialog covers the page, so the message moves into it.
+  U.toast = (msg, c) => { const t = $('#toast'), d = $('#sheet'); toastTo(d.open ? d : document.body); t.className = 'show ' + (c || ''); t.textContent = msg; clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, 2600); };
 
   // Expected value bars for each play. Bars share one scale and one zero line.
   U.evBars = (evs, right, mine) => {

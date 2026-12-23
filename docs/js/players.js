@@ -88,7 +88,7 @@
     const r = f.rules, list = a => (Array.isArray(a) ? a : []).slice(-60).map(bot).filter(Boolean);
     return {
       rules: { id: BJ.table(r.id) ? r.id : 'custom', name: BJ.table(r.id) ? BJ.table(r.id).name : 'My table', decks: [1, 2, 6, 8].includes(r.decks) ? r.decks : 6, h17: !!r.h17, das: !!r.das, ls: !!r.ls, rsa: !!r.rsa, peek: r.peek !== false, pay: [1.5, 1.2, 1].includes(r.pay) ? r.pay : 1.5, pen: Math.min(0.9, Math.max(0.4, n(r.pen, 0.75))) },
-      shoe: f.shoe, rc: n(f.rc, 0), min: n(f.min, 15), busy: [0, 1, 2].includes(f.busy) ? f.busy : 1, target: n(f.target, 160), hands: n(f.hands, 0), bank: n(f.bank, 600), buy: n(f.buy, 600), bet: n(f.bet, 15), dec: n(f.dec, 0), ok: n(f.ok, 0), cost: n(f.cost, 0), sec: n(f.sec, 0),
+      shoe: f.shoe, rc: n(f.rc, 0), min: n(f.min, 15), busy: [0, 1, 2].includes(f.busy) ? f.busy : 1, target: n(f.target, 160), about: n(f.about, n(f.target, 160)), hands: n(f.hands, 0), bank: n(f.bank, 600), buy: n(f.buy, 600), bet: n(f.bet, 15), dec: n(f.dec, 0), ok: n(f.ok, 0), cost: n(f.cost, 0), sec: n(f.sec, 0),
       hist: (Array.isArray(f.hist) ? f.hist : []).slice(-400).map(x => n(x, 0)), miss: (Array.isArray(f.miss) ? f.miss : []).filter(k => typeof k === 'string' && /^c\|[hsp]\d+\|\d+\|[A-Z][a-z]?$/.test(k)).slice(-200), bots: list(f.bots), gone: list(f.gone),
     };
   };

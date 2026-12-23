@@ -28,9 +28,9 @@
     if (o.min !== undefined) lo = Math.min(lo, o.min); if (o.max !== undefined) hi = o.max;
     if (hi === lo) { hi += 1; lo -= 1; }
     const X = i => (i / Math.max(1, ys.length - 1) * 100).toFixed(2), Y = v => ((hi - v) / (hi - lo) * 100).toFixed(2);
-    return `<figure class="lc" tabindex="0" data-ys="${ys.join(',')}" data-lo="${lo}" data-hi="${hi}" data-x="${o.x || ''}" data-f="${o.fmt === U.money ? '$' : '%'}" aria-label="Line chart from ${o.fmt(ys[0])} to ${o.fmt(ys[ys.length - 1])}">
+    return `<figure class="lc" tabindex="0" data-ys="${ys.join(',')}" data-lo="${lo}" data-hi="${hi}" data-f="${o.fmt === U.money ? '$' : '%'}" aria-label="Line chart from ${o.fmt(ys[0])} to ${o.fmt(ys[ys.length - 1])}">
       <span class="yl t">${o.fmt(hi)}</span><span class="yl b">${o.fmt(lo)}</span>
-      <div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${o.base !== undefined ? `<path class="base" d="M0 ${Y(o.base)}H100"/>` : ''}<path class="ln" d="M${ys.map((v, i) => `${X(i)} ${Y(v)}`).join('L')}"/></svg><i class="dot" hidden></i><output hidden></output></div></figure>`;
+      <div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${o.base !== undefined ? `<path class="base" d="M0 ${Y(o.base)}H100"/>` : ''}<path class="ln" d="M${ys.map((v, i) => `${X(i)} ${Y(v)}`).join('L')}"/></svg><i class="dot" hidden></i><output hidden></output></div>${o.ends ? `<div class="xl"><span>${o.ends[0]}</span><span>${o.ends[1]}</span></div>` : ''}</figure>`;
   };
   function probe(fig, frac) {
     const ys = fig.dataset.ys.split(',').map(Number), i = Math.max(0, Math.min(ys.length - 1, Math.round(frac * (ys.length - 1)))), v = ys[i], dot = $('.dot', fig), out = $('output', fig);
@@ -63,7 +63,7 @@
   };
   BJ.simBox = box => {
     const v = { bet: 15, units: 30, hands: 160 };
-    box.innerHTML = `<div class="sim"><div class="ctl">${[['bet', 'Bet', [10, 15, 25, 50]], ['units', 'Session bank in units', [10, 20, 30, 40]], ['hands', 'Length', [80, 160, 320]]].map(([k, n, os]) => `<div><span id="sim-${k}">${n}</span><div class="seg" role="group" aria-labelledby="sim-${k}">${os.map(x => `<button data-k="${k}" data-x="${x}" aria-pressed="${v[k] === x}">${k === 'bet' ? '$' + x : k === 'hands' ? x / 80 + ' h' : x}</button>`).join('')}</div></div>`).join('')}</div><div class="simout"></div><button class="go" data-k="run">Run 200 sessions again</button></div>`;
+    box.innerHTML = `<div class="sim"><div class="ctl">${[['bet', 'Bet', [10, 15, 25, 50]], ['units', 'Session bank in units', [10, 20, 30, 40]], ['hands', 'Length', [80, 160, 320]]].map(([k, n, os]) => `<div><span id="sim-${k}">${n}</span><div class="seg" role="group" aria-labelledby="sim-${k}">${os.map(x => `<button data-k="${k}" data-x="${x}" aria-pressed="${v[k] === x}">${k === 'bet' ? '$' + x : k === 'hands' ? U.count(x / 80, 'hour') : x}</button>`).join('')}</div></div>`).join('')}</div><div class="simout"></div><button class="go" data-k="run">Run 200 sessions again</button></div>`;
     const draw = () => {
       const bank = v.bet * v.units, d = BJ.simulate(BJ.store.rules(), v.bet, bank, v.hands, 200), hi = Math.max(bank * 1.2, ...d.paths.map(p => Math.max(...p)));
       const line = p => 'M' + p.filter((_, i) => i % 2 === 0 || i === p.length - 1).map((m, i, a) => `${(i / (a.length - 1) * 100).toFixed(1)} ${(100 - m / hi * 100).toFixed(1)}`).join('L');

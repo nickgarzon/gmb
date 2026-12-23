@@ -6,22 +6,26 @@
   const rules = () => BJ.store.rules();
   const withLS = r => Object.assign({}, r, { ls: r.peek });
   const noLS = r => Object.assign({}, r, { ls: false });
+  // Tables without a hole card have no late surrender, so that level uses the six deck table with surrender.
+  const surRules = r => r.peek ? withLS(r) : BJ.table('strip6ls');
   const p1 = x => (x * 100).toFixed(1) + '%', p2 = x => (x * 100).toFixed(2) + '%';
 
   // Dealer bust chance by upcard, after the dealer checks for blackjack. Six decks. From tools/gen-strategy.mjs.
   BJ.BUST = { H: { 2: 35.7, 3: 37.7, 4: 39.8, 5: 42.0, 6: 43.9, 7: 26.2, 8: 24.4, 9: 22.9, 10: 23.0, 1: 20.1 }, S: { 2: 35.4, 3: 37.4, 4: 39.6, 5: 41.8, 6: 42.3, 7: 26.2, 8: 24.4, 9: 22.9, 10: 23.0, 1: 16.7 } };
-  const bust = (r, u) => Math.round(BJ.BUST[r.h17 ? 'H' : 'S'][u]);
+  // With no hole card, the dealer does not check first, so a ten or an ace also makes blackjacks and busts less often.
+  const bustPct = (r, u) => BJ.BUST[r.h17 ? 'H' : 'S'][u] * (r.peek || (u !== 1 && u !== 10) ? 1 : 1 - (u === 1 ? 16 : 4) * r.decks / (52 * r.decks - 1));
+  const bust = (r, u) => Math.round(bustPct(r, u));
 
   // ---------- Text helpers ----------
   const span = us => { // [2,3,4] -> "2 to 4"
     const o = us.map(u => UPS.indexOf(u)).sort((a, b) => a - b), runs = [];
     for (const i of o) { const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
-    const t = runs.map(([a, b]) => a === b ? nm(UPS[a]) : `${nm(UPS[a])} ${b - a === 1 ? 'and' : 'to'} ${nm(UPS[b])}`);
+    const t = [].concat(...runs.map(([a, b]) => b - a > 1 ? `${nm(UPS[a])} to ${nm(UPS[b])}` : a === b ? nm(UPS[a]) : [nm(UPS[a]), nm(UPS[b])]));
     return t.length > 1 ? t.slice(0, -1).join(', ') + ' and ' + t[t.length - 1] : t[0] || 'nothing';
   };
   const nm = u => u === 1 ? 'ace' : String(u);
   const where = (r, row, a) => UPS.filter(u => BJ.code(r, row, u)[0] === a);
-  const says = (r, row, a) => span(where(r, row, a));
+  const says = (r, row, a) => span(where(r, row, a)).replace(/^ace$/, 'an ace');
   BJ.span = span;
 
   // One reason for each cell of the chart.
@@ -31,9 +35,10 @@
     if (A === 'R' && act === 'R') return `${cap(BJ.rowName(row))} against ${art(up)} loses more than half of your bet on average, whatever you do. Surrender and keep half.`;
     if (A === 'R') return `Surrender is the best play here. When it is not available, ${act === 'S' ? 'stand' : act === 'P' ? 'split' : 'hit'}.`;
     if (k === 'p') {
-      if (n === 1) return 'Always split aces. Together they make a weak 12. Apart, each one can make 21.';
-      if (n === 10) return 'Never split tens. You already have 20, and 20 wins most of the time.';
-      if (n === 8) return 'Always split 8s. A total of 16 is the worst hand in the game. Two hands that start with 8 lose less.';
+      if (!r.peek && A === 'H' && (n === 1 || n === 8)) return `Hit. The dealer has no hole card at this table, so a dealer blackjack takes both bets after a split. Do not split ${n === 1 ? 'aces' : '8s'} against ${art(up)}.`;
+      if (n === 1) return `${r.peek ? 'Always split' : 'Split'} aces. Together they make a weak 12. Apart, each one can make 21.`;
+      if (n === 10) return 'Stand. Never split tens. You already have 20, and 20 wins most of the time.';
+      if (n === 8) return `${r.peek ? 'Always split' : 'Split'} 8s. A total of 16 is the worst hand in the game. Two hands that start with 8 lose less.`;
       if (n === 5) return A === 'D' ? 'Never split 5s. Play them as a hard 10 and double.' : 'Never split 5s. Play them as a hard 10. Against a ten or an ace, hit.';
       if (n === 9) return A === 'P' ? `Split 9s against ${U1}. Two hands that start with 9 win more than one 18.` : up === 7 ? 'Stand. The dealer often finishes with 17, and your 18 beats it.' : `Stand. Against ${art(up)}, a split puts a second bet on a weak hand.`;
       if (n === 4) return A === 'P' ? `Split 4s only against ${says(r, row, 'P')}, because you can double after the split.` : A === 'D' ? 'With one deck and no double after split, play 4s as a hard 8 and double.' : 'Play 4s as a hard 8 and hit. One 8 is a better start than two 4s here.';
@@ -41,7 +46,7 @@
     }
     if (k === 's') {
       if (n >= 20) return 'Soft 20 is almost a winning hand. Always stand.';
-      if (n === 19) return A === 'D' ? 'Double soft 19 only against a 6, when the dealer must hit soft 17. The gain is small.' : 'Soft 19 is strong. Stand.';
+      if (n === 19) return A === 'D' ? `Double soft 19 only against ${says(r, row, 'D')}${r.h17 ? ', because the dealer must hit soft 17' : ', because there is only one deck'}. The gain is small.` : 'Soft 19 is strong. Stand.';
       if (n === 18) return A === 'D' ? `You cannot bust with one card, and the dealer's ${U1} is weak. Double to get more money on the table.` : A === 'S' ? `Your 18 is good enough against ${art(up)}. Stand.` : `Against ${art(up)}, 18 loses more often than it wins. One hit cannot bust you, so try to improve.`;
       return A === 'D' ? `One card cannot bust a soft hand, and the dealer busts ${b}% of the time with ${art(up)}. Double against ${says(r, row, 'D')}.` : n === 17 ? 'Never stand on soft 17. It can only win if the dealer busts, and one hit cannot hurt you.' : `The dealer's ${U1} is not weak enough for a double. Hit. You cannot bust.`;
     }
@@ -51,8 +56,8 @@
       if (n === 12 && weak) return `This is the exception. Only a ten-value card busts 12 (4 of 13 cards), and the dealer's ${U1} is not weak enough. Hit.`;
       return `With ${art(up)}, the dealer makes 17 or more ${100 - b}% of the time. You need a better hand, so hit.`;
     }
-    if (n === 11) return A === 'D' ? '11 is the best total to double. Any ten-value card gives you 21.' : 'In a shoe game where the dealer stands on soft 17, a hit earns slightly more than a double against an ace.';
-    if (n === 10) return A === 'D' ? `Your 10 is ahead of the dealer's ${U1}. Double against 2 to 9.` : `The dealer's ${U1} is as strong as your 10. Hit, but do not double.`;
+    if (n === 11) return A === 'D' ? '11 is the best total to double. Any ten-value card gives you 21.' : !r.peek ? `Hit. The dealer has no hole card at this table, so a dealer blackjack takes your full double. Do not double 11 against ${art(up)}.` : 'In a shoe game where the dealer stands on soft 17, a hit earns slightly more than a double against an ace.';
+    if (n === 10) return A === 'D' ? `Your 10 is ahead of the dealer's ${U1}. Double against ${says(r, row, 'D')}.` : `The dealer's ${U1} is as strong as your 10. Hit, but do not double.`;
     if (n === 9) return A === 'D' ? `Double 9 against ${says(r, row, 'D')}, when the dealer is weak.` : up === 2 ? 'A 2 is not weak enough to double 9 in a shoe game. Hit.' : `The dealer's ${U1} is too strong to double 9. Hit.`;
     return A === 'D' ? 'With one deck, 8 is good enough to double against 5 and 6.' : `${n} is too low to double. Hit. You cannot bust.`;
   };
@@ -74,7 +79,9 @@
   }
   const ACT = { H: ['Hit', 'h'], S: ['Stand', 's'], D: ['Double', 'd'], P: ['Split', 'p'], R: ['Surrender', 'r'] };
   const actOpts = legal => ['H', 'S', 'D', 'P', 'R'].filter(a => legal[a] !== undefined).map(a => ({ v: a, t: ACT[a][0], k: ACT[a][1], c: 'a-' + a, off: !legal[a] }));
-  const scene = (r, up, cards, o) => `<div class="scene hand">${o.tag === false ? '' : `<p class="ruletag">${BJ.ruleTag(r)}</p>`}
+  // The rules appear with a question only when they are not the rules of your table.
+  const mineToo = r => BJ.ruleTag(noLS(r)) === BJ.ruleTag(noLS(rules()));
+  const scene = (r, up, cards, o) => `<div class="scene hand">${o.tag || !mineToo(r) ? `<p class="ruletag">${BJ.ruleTag(r)}</p>` : ''}
     <div class="spot"><span class="who">Dealer</span>${U.cards([up])}</div>${o.mid || ''}
     <div class="spot me"><span class="who">You${o.total ? `: ${U.handText(cards).toLowerCase()}` : ''}</span>${U.cards(cards, { deal: true })}</div></div>`;
 
@@ -84,7 +91,7 @@
     const cards = dealRow(row, o.multi), upc = card(up), two = cards.length === 2;
     const legal = { H: true, S: true, D: two, P: row[0] === 'p' }; if (r.ls) legal.R = two;
     const b = BJ.basic(r, cards, up, legal);
-    return { key: BJ.cellKey(row, up, BJ.code(r, row, up)), scene: x => scene(r, upc, cards, { total: x === 'practice' }), ask: 'What is your play?', opts: actOpts(legal), ans: b.act, evs: two ? BJ.evs(r, row, up) : null, why: BJ.why(r, row, up, b.code, b.act), acts: true };
+    return { key: BJ.cellKey(row, up, BJ.code(r, row, up)), scene: x => scene(r, upc, cards, { total: x === 'practice', tag: o.tag }), ask: 'What is your play?', opts: actOpts(legal), ans: b.act, evs: two ? BJ.evs(r, row, up) : null, why: BJ.why(r, row, up, b.code, b.act), acts: true };
   }
   // Cells next to a different play are the ones that people miss, so they appear more often.
   function cellPool(r, rows, o) {
@@ -96,7 +103,8 @@
     }));
     return out;
   }
-  const mcq = (key, ask, right, wrong, why, extra) => Object.assign({ key, ask, ans: 'y', opts: BJ.shuffle([{ v: 'y', t: right }].concat(wrong.map((t, i) => ({ v: 'n' + i, t })))), why }, extra || {});
+  // Answers that are numbers go from low to high. Other answers go in random order.
+  const mcq = (key, ask, right, wrong, why, extra) => { const o = [{ v: 'y', t: right }].concat(wrong.map((t, i) => ({ v: 'n' + i, t }))), num = x => parseFloat(x.t.replace(/[$,]/g, '')); return Object.assign({ key, ask, ans: 'y', opts: o.every(x => /^\$?[\d,.]+( units)?$/.test(x.t)) ? o.sort((a, b) => num(a) - num(b)) : BJ.shuffle(o), why }, extra || {}); };
   const bankPool = id => BANK[id].map((b, i) => ({ key: `b|${id}|${i}`, w: 1, q: () => mcq(`b|${id}|${i}`, b[0], b[1], b[2], b[3]) }));
   const near = (right, all, n) => BJ.shuffle(all.filter((x, i) => x !== right && all.indexOf(x) === i)).slice(0, n);
 
@@ -114,7 +122,7 @@
       ['You and the dealer both have 19. What happens?', 'You keep your bet and win nothing', ['You lose', 'You win even money', 'The dealer draws again'], 'A tie is a push. Your bet stays yours.'],
       ['The table uses a continuous shuffling machine. What is the main effect?', 'More hands each hour, and counting does not work', ['Fewer hands each hour', 'Blackjack pays more', 'You can surrender at any time'], 'There are no shuffle breaks, so you play more hands and your expected loss each hour goes up.'],
       ['The dealer offers you even money on your blackjack. What is it?', 'The same as taking insurance', ['A free bonus', 'A bet on the next hand', 'A tip'], 'Even money gives the same result as insurance on a blackjack. Decline it unless you count cards and the count is high.'],
-      ['A coloured plastic card comes out of the shoe. What does it mean?', 'The dealer will shuffle after this round', ['You win a bonus', 'All bets lose', 'The table closes'], 'It is the cut card. It shows that the shoe is almost finished.'],
+      ['A colored plastic card comes out of the shoe. What does it mean?', 'The dealer will shuffle after this round', ['You win a bonus', 'All bets lose', 'The table closes'], 'It is the cut card. It shows that the shoe is almost finished.'],
     ],
     manners: [
       ['You want to buy chips. What do you do?', 'Lay the cash flat on the felt between hands', ['Hand the cash to the dealer', 'Put the cash in your betting circle', 'Pay the player next to you'], 'The dealer cannot take money from your hand. The cameras must see the cash on the table. Cash in the circle can look like a bet.'],
@@ -170,7 +178,7 @@
     }
     for (const a of 'HS') {
       const key = `g|signals|do${a}`;
-      out.push({ key, w: 2, q: () => { const row = a === 'H' ? 'h' + (12 + rnd(4)) : 'h' + (17 + rnd(3)); const cs = dealRow(row); return { key, gest: true, ask: `Make the signal to ${a === 'H' ? 'hit' : 'stand'}.`, ans: a, scene: () => scene(rules(), card(a === 'H' ? 10 : 6), cs, { tag: false }), why: a === 'H' ? 'One or two taps on the felt, near your cards.' : 'A flat hand, palm down, one wave from side to side.' }; } });
+      out.push({ key, w: 2, q: () => { const row = a === 'H' ? 'h' + (12 + rnd(4)) : 'h' + (17 + rnd(3)); const cs = dealRow(row); return { key, gest: true, ask: `Make the signal to ${a === 'H' ? 'hit' : 'stand'}.`, ans: a, scene: () => scene(rules(), card(a === 'H' ? 10 : 6), cs, {}), why: a === 'H' ? 'One or two taps on the felt, near your cards.' : 'A flat hand, palm down, one wave from side to side.' }; } });
     }
     return out;
   }
@@ -217,7 +225,7 @@
   function truePool() {
     const mk = (id, seeTray) => ({ key: `g|true|${id}`, w: seeTray ? 2 : 1, q: () => {
       const D = seeTray ? pick([rules().decks > 1 ? rules().decks : 2, 6, 2]) : 6, used = (1 + rnd(D * 2 - 3)) / 2, left = D - used, cap = Math.min(24, Math.round(3 + used * 4)), rc = Math.max(-cap, Math.min(cap, Math.round((rnd(9) - 2 + BJ.random() * 0.8) * left))), t = BJ.trueCount(rc, left), raw = rc / left;
-      return { key: `g|true|${id}`, ask: 'What is the true count? Round down.', scene: () => `<div class="scene facts"><div><b>${U.signed(rc)}</b><span>Running count</span></div>${seeTray ? `<div>${U.tray(used, D)}<span>Discard tray, ${D} deck game</span></div>` : `<div><b>${left}</b><span>Decks left</span></div>`}</div>`, opts: numOpt(t, [t - 1, t, t + 1, t + 2, rc >= t - 1 && rc <= t + 2 ? t - 2 : rc]), ans: String(t), why: `${seeTray ? `${D} decks minus about ${used} in the tray leaves ${left}. ` : ''}${U.signed(rc)} \u00f7 ${left} = ${raw < 0 ? '\u2212' : ''}${Math.abs(raw).toFixed(1)}. ${Number.isInteger(raw) ? '' : `Round down to ${U.signed(t)}.`}` };
+      return { key: `g|true|${id}`, ask: 'What is the true count? Round down.', scene: () => `<div class="scene facts"><div><b>${U.signed(rc)}</b><span>Running count</span></div>${seeTray ? `<div>${U.tray(used, D)}<span>Discard tray, ${D} deck game</span></div>` : `<div><b>${left}</b><span>Decks left</span></div>`}</div>`, opts: numOpt(t, [t - 1, t, t + 1, t + 2, rc >= t - 1 && rc <= t + 2 ? t - 2 : rc]), ans: String(t), why: `${seeTray ? `${D} decks minus about ${used} in the tray leaves ${left}. ` : ''}${U.signed(rc)}\u00a0\u00f7\u00a0${left}\u00a0=\u00a0${raw < 0 ? '\u2212' : ''}${Number.isInteger(raw) ? Math.abs(raw) : Math.abs(raw).toFixed(1)}. ${Number.isInteger(raw) ? '' : `Round down to ${U.signed(t)}.`}` };
     } });
     return [mk('plain', false), mk('tray', true)];
   }
@@ -226,7 +234,7 @@
       const shoe = id !== 'pitch', ramp = shoe ? BJ.RAMPS.shoe : BJ.RAMPS.pitch, D = shoe ? 6 : 2, u = pick([10, 15, 25]), tc = rnd(8) - 2, units = ramp[Math.max(0, Math.min(4, tc))];
       const left = shoe ? 1.5 + rnd(8) / 2 : 1 + rnd(2) / 2, rc = Math.ceil(tc * left), t = BJ.trueCount(rc, left), n = ramp[Math.max(0, Math.min(4, t))];
       const calc = id === 'calc', T = calc ? t : tc, N = calc ? n : units;
-      return { key: `g|spread|${id}`, ask: `Your unit is $${u}. What is your bet?`, scene: () => `<div class="scene facts">${calc ? `<div><b>${U.signed(rc)}</b><span>Running count</span></div><div><b>${left}</b><span>Decks left</span></div>` : `<div><b>${U.signed(tc)}</b><span>True count</span></div>`}<div><b>${D}</b><span>Decks</span></div></div>`, opts: Array.from(new Set(ramp)).map((x, i) => ({ v: String(x), t: `$${x * u}`, s: x === 1 ? '1 unit' : x + ' units', k: String(i + 1) })), ans: String(N), why: `${calc ? `${U.signed(rc)} \u00f7 ${left} gives a true count of ${U.signed(t)}. ` : ''}At ${T <= 1 ? '+1 or lower' : T >= 4 ? '+4 or higher' : U.signed(T)} you bet ${N} unit${N > 1 ? 's' : ''}: $${N * u}.` };
+      return { key: `g|spread|${id}`, ask: `Your unit is $${u}. What is your bet?`, scene: () => `<div class="scene facts">${calc ? `<div><b>${U.signed(rc)}</b><span>Running count</span></div><div><b>${left}</b><span>Decks left</span></div>` : `<div><b>${U.signed(tc)}</b><span>True count</span></div>`}<div><b>${D}</b><span>Decks in the game</span></div></div>`, opts: Array.from(new Set(ramp)).map((x, i) => ({ v: String(x), t: `$${x * u}`, s: x === 1 ? '1 unit' : x + ' units', k: String(i + 1) })), ans: String(N), why: `${calc ? `${U.signed(rc)}\u00a0\u00f7\u00a0${left} gives a true count of ${U.signed(t)}. ` : ''}At ${T <= 1 ? '+1 or lower' : T >= 4 ? '+4 or higher' : U.signed(T)} you bet ${N} unit${N > 1 ? 's' : ''}: $${N * u}.` };
     } });
     return [mk('shoe'), mk('calc'), mk('pitch')];
   }
@@ -248,24 +256,35 @@
     for (const row of [...BJ.HARD, ...BJ.SOFT, ...BJ.PAIR]) for (const u of UPS) {
       const codes = T.map(t => BJ.code(noLS(t), row, u));
       if (new Set(codes).size < 2) continue;
-      T.forEach((t, i) => { const key = BJ.cellKey(row, u, codes[i]); if (seen.has(key)) return; seen.add(key); out.push({ key, w: ['strip6', 'high6', 'dd'].includes(t.id) ? 3 : 1, q: () => cellQ(noLS(pick(T.filter((_, j) => codes[j] === codes[i]))), row, u) }); });
+      T.forEach((t, i) => { const key = BJ.cellKey(row, u, codes[i]); if (seen.has(key)) return; seen.add(key); out.push({ key, w: ['strip6', 'high6', 'dd'].includes(t.id) ? 3 : 1, q: () => cellQ(noLS(pick(T.filter((_, j) => codes[j] === codes[i]))), row, u, { tag: true }) }); });
     }
     return out;
   }
   function surrenderPool() {
-    const r = withLS(rules()), out = cellPool(r, ['h17', 'h16', 'h15', 'h14', 'p8']).filter(p => [8, 9, 10, 1].includes(+p.key.split('|')[2]));
+    const r = surRules(rules()), out = cellPool(r, ['h17', 'h16', 'h15', 'h14', 'p8']).filter(p => [8, 9, 10, 1].includes(+p.key.split('|')[2]));
     out.push({ key: 'g|surrender|ins', w: 5, q: () => { const cs = dealRow(pick(['p10', 'h11', 'h16', 's19', 'h12'])); return { key: 'g|surrender|ins', ask: 'The dealer offers insurance. What do you do?', scene: () => scene(r, card(1), cs, {}), opts: [{ v: 'N', t: 'No insurance', k: 'n' }, { v: 'I', t: 'Take insurance', k: 'i' }], ans: 'N', why: 'Without a count, insurance always loses money in the long run. This is true for good hands and bad hands.' }; } });
     return out;
   }
 
   // ---------- Pictures for lessons ----------
   const chart = (r, rows, o) => BJ.chartTable(r, rows, o);
-  const bustBars = r => { const T = BJ.BUST[r.h17 ? 'H' : 'S']; return `<div class="bars" role="img" aria-label="Dealer bust chance for each upcard">${UPS.map(u => `<div class="${u >= 2 && u <= 6 ? 'weak' : ''}"><b>${Math.round(T[u])}</b><i style="height:${T[u] * 2.2}px"></i><span>${up$(u)}</span></div>`).join('')}</div><p class="note">Dealer bust chance in percent, by upcard, after the dealer checks for blackjack.</p>`; };
+  const bustBars = r => { return `<div class="bars" role="img" aria-label="Dealer bust chance for each upcard">${UPS.map(u => `<div class="${u >= 2 && u <= 6 ? 'weak' : ''}"><b>${bust(r, u)}</b><i style="height:${bustPct(r, u) * 2.2}px"></i><span>${up$(u)}</span></div>`).join('')}</div><p class="note">Dealer bust chance in percent, by upcard${r.peek ? ', after the dealer checks for blackjack' : ''}.</p>`; };
   const edgeBars = () => { const T = BJ.TABLES.filter(t => !['ddnodas', 'eights17', 'euro'].includes(t.id)).map(t => [t.name, BJ.edge(t)]).sort((a, b) => a[1] - b[1]); return `<div class="hbars">${T.map(([n, e]) => `<div><span>${n}</span><span class="track"><i style="width:${e / 0.02 * 100}%"></i></span><b>${p2(e)}</b></div>`).join('')}</div><p class="note">House edge with perfect basic strategy.</p>`; };
   const diffList = (a, b, la, lb) => { const d = BJ.diff(a, b); return `<table class="plain"><thead><tr><th>Hand</th><th>${la}</th><th>${lb}</th></tr></thead><tbody>${d.map(x => `<tr><td>${BJ.rowShort(x.row)} against ${up$(x.up)}</td><td>${codeName(x.a)}</td><td>${codeName(x.b)}</td></tr>`).join('')}</tbody></table>`; };
   const codeName = BJ.codeName = c => c[0] === 'D' ? `Double, or ${c[1] === 's' ? 'stand' : 'hit'}` : c[0] === 'R' ? `Surrender, or ${ { h: 'hit', s: 'stand', p: 'split' }[c[1]]}` : ACT[c][0];
   const rampTable = () => `<table class="plain"><thead><tr><th>True count</th><th>6 or 8 decks</th><th>2 decks</th></tr></thead><tbody>${[['+1 or lower', 1], ['+2', 2], ['+3', 3], ['+4 or higher', 4]].map(([t, i]) => `<tr><td>${t}</td><td>${BJ.RAMPS.shoe[i]} unit${i > 1 ? 's' : ''}</td><td>${BJ.RAMPS.pitch[i]} unit${i > 1 ? 's' : ''}</td></tr>`).join('')}</tbody></table>`;
   const bustTable = () => { const e = BJ.edge(BJ.TABLES[0]); return `<table class="plain"><thead><tr><th>Session bank</th><th>1 hour</th><th>2 hours</th><th>4 hours</th></tr></thead><tbody>${[10, 20, 30, 40].map(u => `<tr><td>${u} units</td>${[80, 160, 320].map(n => `<td>${Math.max(0.1, BJ.bustChance(u, n, e, 1.16) * 100).toFixed(u > 20 && n < 200 ? 1 : 0)}%</td>`).join('')}</tr>`).join('')}</tbody></table><p class="note">Chance to lose the full session bank. 80 hands each hour, flat bets, basic strategy.</p>`; };
+
+  const facts = l => `<div class="facts3">${l.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div>`;
+  const hbars = (l, note) => `<div class="hbars fit">${l.map(([n, w, t]) => `<div><span>${n}</span><span class="track"><i style="width:${Math.max(1, w * 100)}%"></i></span><b>${t}</b></div>`).join('')}</div>${note ? `<p class="note">${note}</p>` : ''}`;
+  const table = (head, rows) => `<table class="plain"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr>${x.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const mc = (c, sub) => c ? `<span class="mc ${c.s === 1 || c.s === 2 ? 'red' : ''}">${BJ.rank(c)}${sub === undefined ? '' : `<sub>${sub}</sub>`}</span>` : '<span class="mc back"></span>';
+  // Cards with the running count under each one.
+  BJ.countStrip = (cards, start) => { let n = start || 0; return `<div class="recap">${cards.map(c => mc(c, U.signed(n += BJ.tag(c)))).join('')}</div>`; };
+  const mcs = t => `<span class="mcs">${t.split(' ').map(x => mc(x === '?' ? null : kc(x)[0])).join('')}</span>`;
+  BJ.TAGS = [['6D', 'Number of decks'], ['H17', 'Dealer hits soft 17'], ['S17', 'Dealer stands on soft 17'], ['DAS', 'Double after split'], ['LS', 'Late surrender'], ['ENHC', 'European, no hole card']];
+  // All hands that you surrender, apart from 16 and 15, in words.
+  const alsoR = l => { const o = [...BJ.HARD.filter(x => x !== 'h16' && x !== 'h15'), ...BJ.PAIR].filter(x => where(l, x, 'R').length); return o.map(x => `${x[0] === 'p' ? BJ.rowName(x) : x.slice(1)} against ${says(l, x, 'R')}`); };
 
   // ---------- Levels ----------
   const TRACKS = BJ.TRACKS = [
@@ -283,15 +302,15 @@
       { h: 'Other words on the sign', p: `<dl><dt>DAS</dt><dd>You can double after a split.</dd><dt>Late surrender</dt><dd>You can give up half of your bet on your first two cards, after the dealer checks for blackjack.</dd><dt>No mid-shoe entry</dt><dd>New players wait for the shuffle.</dd><dt>Continuous shuffler</dt><dd>No breaks. You play more hands each hour, so your expected loss is higher.</dd></dl>` },
     ] },
     { id: 'signals', track: 'sit', name: 'Hand signals', goal: 'Tell the dealer your play without a word.', art: kc('9c 7d'), test: { n: 12, pass: 10 }, pool: signalPool, lesson: () => [
-      { h: 'Your hand speaks for you', p: 'The dealer follows your hand signal, not your voice. The cameras record it, and it settles a dispute. Wait until the dealer comes to your hand. Then signal once, clearly.' },
+      { h: 'Your hand speaks for you', p: 'The dealer follows your hand signal, not your voice. The cameras record it, and it settles a dispute. Wait until the dealer comes to your hand. Then signal once, clearly. The dealer starts at your far right and moves to your left.', v: U.seatMap(3) },
       { h: 'Cards face up', p: 'Most shoe games deal your cards face up. Do not touch them.', v: `<div class="figs">${['H', 'S', 'D', 'P'].map(a => sigFig(SIGQ.up[a][0], `<b>${ACT[a][0]}.</b> ${SIGQ.up[a][1]}.`)).join('')}</div>` },
       { h: 'Cards face down', p: 'In a double deck pitch game you hold the cards. Use one hand.', v: `<div class="figs">${['H', 'S', 'D', 'P'].map(a => sigFig(SIGQ.down[a][0], `<b>${ACT[a][0]}.</b> ${SIGQ.down[a][1]}.`)).join('')}</div>` },
       { h: 'Surrender', p: 'Say "surrender" clearly and draw a line across the felt behind your bet. Some casinos use only the voice. Ask the dealer if you are not sure.', v: `<div class="figs one">${sigFig('line', 'One line, from left to right.')}</div>` },
     ] },
     { id: 'manners', track: 'sit', name: 'Table manners', goal: 'Join, play, tip and leave like a regular.', art: kc('Qs Jd'), test: { n: 12, pass: 10 }, pool: () => bankPool('manners'), lesson: () => [
-      { h: 'Join the table', p: 'Wait for the hand to end. Lay your cash flat on the felt and say "change, please". The dealer cannot take money from your hand. Put your first bet in the circle when the chips arrive.' },
-      { h: 'During the hand', p: '<ul><li>Do not touch your bet after the first card.</li><li>Stack mixed chips with the largest value at the bottom.</li><li>Keep drinks and phones off the felt.</li><li>Do not tell other players how to play. Their choices do not change your long-term result.</li></ul>' },
-      { h: 'Tip and leave', p: 'To tip, put a small chip in front of your bet, or give it between hands and say "for the dealer". When you leave, push your small chips forward between hands and ask to color up.' },
+      { h: 'Join the table', p: 'Wait for the hand to end. Lay your cash flat on the felt and say "change, please". The dealer cannot take money from your hand. Put your first bet in the circle when the chips arrive.', v: U.spotPic('buy') },
+      { h: 'During the hand', p: '<ul><li>Do not touch your bet after the first card.</li><li>Stack mixed chips with the largest value at the bottom.</li><li>Keep drinks and phones off the felt.</li><li>Do not tell other players how to play. Their choices do not change your long-term result.</li></ul>', v: U.spotPic('stack') },
+      { h: 'Tip and leave', p: 'To tip, put a small chip in front of your bet, or give it between hands and say "for the dealer". When you leave, push your small chips forward between hands and ask to color up.', v: U.spotPic('tip') },
     ] },
     { id: 'hard', track: 'basic', name: 'Hard hands', goal: 'Hit or stand on hard 12 to 17.', art: kc('Kc 6h'), test: { n: 25, pass: 23, sec: 12 }, pool: r => cellPool(noLS(r), BJ.HARD.slice(0, 6), { multi: true }), lesson: r => [
       { h: 'Look at the dealer first', p: 'The dealer is weak with 2 to 6 and strong with 7 to ace. Most of basic strategy comes from this one fact.', v: bustBars(r) },
@@ -300,9 +319,9 @@
       { h: '17 and more', p: 'Always stand on hard 17 or higher. It is not a good hand, but a hit makes it worse.', v: chart(noLS(r), ['h17']) },
     ] },
     { id: 'double', track: 'basic', name: 'Double down', goal: 'Put more money out when you are ahead.', art: kc('6d 5s'), test: { n: 20, pass: 18, sec: 12 }, pool: r => cellPool(noLS(r), ['h11', 'h10', 'h9', 'h8']), lesson: r => [
-      { h: 'One card, double the money', p: 'When you double, you add a bet equal to the first one and take exactly one card. Do it when one card is likely to give you a strong total and the dealer is weaker than you.' },
+      { h: 'One card, double the money', p: 'When you double, you add a bet equal to the first one and take exactly one card. Do it when one card is likely to give you a strong total and the dealer is weaker than you.', v: `<div class="dblpic">${U.cards(kc('6d 5s Kc')).replace(/card  ?"(?=[^>]*king)/, 'card side"')}<div class="two">${U.stack(15)}${U.stack(15)}</div></div><p class="note">The dealer puts the last card sideways. Your second bet goes beside the first one.</p>` },
       { h: '11, 10 and 9', p: `<ul><li>11: double against ${says(r, 'h11', 'D') === '2 to ace' ? 'everything' : says(r, 'h11', 'D')}.</li><li>10: double against ${says(r, 'h10', 'D')}. Your 10 must be higher than the dealer's card.</li><li>9: double against ${says(r, 'h9', 'D')}.</li><li>8: ${where(r, 'h8', 'D').length ? 'double against ' + says(r, 'h8', 'D') : 'always hit'}.</li></ul>`, v: chart(noLS(r), ['h11', 'h10', 'h9', 'h8']) },
-      { h: 'Do not double for less', p: 'Some tables let you add less than your first bet. Do not do it. If the double is correct, the full amount is correct.' },
+      { h: 'Do not double for less', p: 'Some tables let you add less than your first bet. Do not do it. If the double is correct, the full amount is correct.', v: (() => { const e = BJ.evs(noLS(r), 'h11', 6), f = x => (20 + x) * e.D / 2, l = [['Hit only', 20 * e.H], ['Double for $5', f(5)], ['Double for $10', f(10)], ['Double for $20', f(20)]]; return hbars(l.map(([n, v]) => [n, v / f(20), '$' + v.toFixed(2)]), 'Average win when you have 11 against a 6 and your first bet is $20.'); })() },
     ] },
     { id: 'soft', track: 'basic', name: 'Soft hands', goal: 'Use the ace that cannot bust.', art: kc('Ad 7c'), test: { n: 25, pass: 23, sec: 12 }, pool: r => cellPool(noLS(r), BJ.SOFT, { multi: true }), lesson: r => [
       { h: 'One hit cannot bust you', p: 'In a soft hand the ace can change from 11 to 1. That gives you a free chance to improve, and good chances to double against a weak dealer.', v: U.cards(kc('Ad 5s')) },
@@ -311,69 +330,69 @@
       { h: 'Ace with 8 or 9', p: where(r, 's19', 'D').length ? `Stand. There is one exception at this table: double ace and 8 against ${says(r, 's19', 'D')}.` : 'Always stand at this table.', v: chart(noLS(r), ['s20', 's19']) },
     ] },
     { id: 'pairs', track: 'basic', name: 'Pairs', goal: 'Know which pairs to split and which to keep.', art: kc('8h 8s'), test: { n: 25, pass: 23, sec: 12 }, pool: r => cellPool(noLS(r), BJ.PAIR), lesson: r => [
-      { h: 'Always and never', p: '<ul><li>Always split aces and 8s.</li><li>Never split tens or 5s.</li></ul>These four pairs are the easy ones. A pair of 5s is a hard 10, so double it when you can.', v: chart(noLS(r), ['p1', 'p10', 'p8', 'p5']) },
-      { h: 'Small pairs', p: `Split small pairs against weak cards. At this table: 2s and 3s against ${says(r, 'p2', 'P')}${says(r, 'p2', 'P') === says(r, 'p3', 'P') ? '' : ` (3s against ${says(r, 'p3', 'P')})`}, 6s against ${says(r, 'p6', 'P')}, and 7s against ${says(r, 'p7', 'P')}.${where(r, 'p4', 'P').length ? ` Split 4s only against ${says(r, 'p4', 'P')}.` : ' Do not split 4s.'}`, v: chart(noLS(r), ['p7', 'p6', 'p4', 'p3', 'p2']) },
-      { h: '9s', p: 'Split 9s against 2 to 6, 8 and 9. Stand against 7, because your 18 beats the 17 that the dealer often makes. Stand against 10 and ace.', v: chart(noLS(r), ['p9']) },
+      { h: 'Always and never', p: `<ul>${where(r, 'p1', 'P').length === 10 && where(noLS(r), 'p8', 'P').length === 10 ? '<li>Always split aces and 8s.</li>' : `<li>Split aces against ${says(noLS(r), 'p1', 'P')}, and 8s against ${says(noLS(r), 'p8', 'P')}. There is no hole card at this table, so a dealer blackjack takes both bets.</li>`}<li>Never split tens or 5s.</li></ul>These four pairs are the easy ones. A pair of 5s is a hard 10, so double it when you can.`, v: chart(noLS(r), ['p1', 'p10', 'p8', 'p5']) },
+      { h: 'Small pairs', p: `Split small pairs against weak cards. At this table: ${says(r, 'p2', 'P') === says(r, 'p3', 'P') ? `2s and 3s against ${says(r, 'p2', 'P')}` : `2s against ${says(r, 'p2', 'P')}, 3s against ${says(r, 'p3', 'P')}`}, 6s against ${says(r, 'p6', 'P')}, and 7s against ${says(r, 'p7', 'P')}.${where(r, 'p4', 'P').length ? ` Split 4s only against ${says(r, 'p4', 'P')}.` : ' Do not split 4s.'}`, v: chart(noLS(r), ['p7', 'p6', 'p4', 'p3', 'p2']) },
+      { h: '9s', p: `Split 9s against ${says(noLS(r), 'p9', 'P')}. Stand against 7, because your 18 beats the 17 that the dealer often makes. Also stand against ${span(where(noLS(r), 'p9', 'S').filter(u => u !== 7))}.`, v: chart(noLS(r), ['p9']) },
     ] },
-    { id: 'surrender', track: 'basic', name: 'Surrender and insurance', goal: 'Give up the worst hands. Ignore the worst bet.', art: kc('10d 6c'), test: { n: 20, pass: 18, sec: 12 }, pool: surrenderPool, lesson: r => { const l = withLS(r); return [
-      { h: 'Half a loss is a gain', p: 'If a hand loses more than half of your bet on average, late surrender saves money. Only a few hands are that bad. Not all tables offer surrender, so ask the dealer.', v: r.peek ? chart(l, ['h17', 'h16', 'h15', 'p8'], { }) : '<p class="note">European tables without a hole card rarely offer late surrender. Select another table in Settings to see this chart.</p>' },
-      { h: 'Remember 16 and 15', p: `Surrender 16 against ${says(l, 'h16', 'R')}, and 15 against ${says(l, 'h15', 'R')}. ${l.h17 ? 'Because the dealer hits soft 17, also surrender 17 against an ace' + (BJ.code(l, 'p8', 1)[0] === 'R' ? ', and a pair of 8s against an ace.' : '.') : 'Split a pair of 8s as usual.'}` },
-      { h: 'Never take insurance', p: 'The dealer offers insurance when an ace shows. You bet that the hidden card is a ten. It pays 2 to 1, but a ten is there less than one time in three. In a six deck game you lose about 7% of each insurance bet. Even money on a blackjack is the same bet with a different name.' },
+    { id: 'surrender', track: 'basic', name: 'Surrender and insurance', goal: 'Give up the worst hands. Ignore the worst bet.', art: kc('10d 6c'), test: { n: 20, pass: 18, sec: 12 }, pool: surrenderPool, lesson: r => { const l = surRules(r), also = alsoR(l), h15 = where(l, 'h15', 'R').length; return [
+      { h: 'Half a loss is a gain', p: 'If a hand loses more than half of your bet on average, late surrender saves money. Only a few hands are that bad. Not all tables offer surrender, so ask the dealer.', v: `${r.peek ? '' : '<p class="note">Tables without a hole card do not offer late surrender. This level uses a six deck table with surrender.</p>'}${chart(l, ['h17', 'h16', 'h15', 'p8'])}` },
+      { h: h15 ? 'Remember 16 and 15' : 'Remember 16', p: `Surrender 16 against ${says(l, 'h16', 'R')}${h15 ? `, and 15 against ${says(l, 'h15', 'R')}` : ''}.${also.length ? ` Also surrender ${also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also[also.length - 1] : also[0]}.` : ''}${where(l, 'p8', 'R').length ? '' : ' Split a pair of 8s as usual.'}`, v: `${U.evBars(BJ.evs(l, 'h16', 10), 'R')}<p class="note">This is 16 against a 10. Each choice loses, but surrender loses the least.</p>` },
+      { h: 'Never take insurance', p: 'The dealer offers insurance when an ace shows. You bet that the hidden card is a ten. It pays 2 to 1, but a ten is there less than one time in three. In a six deck game you lose about 7% of each insurance bet. Even money on a blackjack is the same bet with a different name.', v: `<div class="recap ranks">${'Ah 2s 3s 4s 5s 6s 7s 8s 9s 10s Js Qs Ks'.split(' ').map((x, i) => mc(kc(x)[0]).replace('mc ', i > 8 ? 'mc win ' : 'mc ')).join('')}</div><p class="note">Only 4 of the 13 card values win the insurance bet. It needs more than 1 in 3 to earn money.</p>` },
     ]; } },
     { id: 'mix', track: 'basic', name: 'The full chart', goal: 'All hands, mixed, at table speed.', art: kc('Js 2h'), test: { n: 50, pass: 48, sec: 8 }, pool: r => cellPool(r, [...BJ.HARD, ...BJ.SOFT, ...BJ.PAIR], { multi: true }), lesson: r => [
-      { h: 'Ask the questions in this order', p: '<ol><li>Can I surrender, and must I?</li><li>Is it a pair that I split?</li><li>Do I double?</li><li>Do I hit or stand?</li></ol>Stop at the first yes.' },
+      { h: 'Ask the questions in this order', p: 'Stop at the first yes. If you use the same order for each hand, you do not miss a play.', v: `<ol class="flow">${[['R', 'Is it a hand that I surrender?'], ['P', 'Is it a pair that I split?'], ['D', 'Is it a hand that I double?'], ['HS', 'Do I hit or stand?']].map(([k, t]) => `<li><span>${[...k].map(a => `<i class="a-${a}">${a}</i>`).join('')}</span>${t}</li>`).join('')}</ol>` },
       { h: 'Watch the third card', p: 'You can double, split or surrender only on your first two cards. With three cards, soft 18 against a 5 is a stand and soft 17 against a 5 is a hit.', v: U.cards(kc('Ah 3c 4d')) },
       { h: 'What counts as ready', p: 'The test has 50 hands with 8 seconds for each one. You must get 48 correct. Real dealers wait longer than 8 seconds, but the noise and the money make it harder.', v: chart(r, [...BJ.HARD, ...BJ.SOFT, ...BJ.PAIR]) },
     ] },
     { id: 'rules', track: 'basic', name: 'New table, new rules', goal: 'Change your play when the sign changes.', art: kc('Ac 8d'), test: { n: 20, pass: 18, sec: 15 }, pool: rulePool, lesson: () => [
-      { h: 'Read the short name', p: 'Each question shows the rules in short form. <b>6D H17 DAS</b> means six decks, dealer hits soft 17, double after split. Only a few hands change between tables. Learn the changes, not a new chart.' },
-      { h: 'Dealer hits or stands on soft 17', p: 'Six decks, double after split.', v: diffList(noLS(BJ.table('strip6')), noLS(BJ.table('high6')), 'H17', 'S17') },
-      { h: 'Six decks or two', p: 'Dealer hits soft 17, double after split.', v: diffList(BJ.table('strip6'), BJ.table('dd'), 'Six decks', 'Two decks') },
+      { h: 'Read the short name', p: 'Each question shows the rules in short form. <b>6D H17 DAS</b> means six decks, dealer hits soft 17, double after split. Only a few hands change between tables. Learn the changes, not a new chart.', v: table(['Short name', 'Meaning'], BJ.TAGS.map(([a, b]) => [`<b>${a}</b>`, b])) },
+      { h: 'Dealer hits or stands on soft 17', p: 'Six decks, double after split. Only three hands change.', v: diffList(noLS(BJ.table('strip6')), noLS(BJ.table('high6')), 'H17', 'S17') },
+      { h: 'Six decks or two', p: 'Dealer hits soft 17, double after split. With two decks, you double and split a little more often.', v: diffList(BJ.table('strip6'), BJ.table('dd'), 'Six decks', 'Two decks') },
       { h: 'No double after split', p: 'Two decks, dealer hits soft 17. Without DAS you split small pairs less often.', v: diffList(BJ.table('dd'), BJ.table('ddnodas'), 'DAS', 'No DAS') },
     ] },
     { id: 'cost', track: 'money', name: 'Pick the right game', goal: 'Know what each table costs each hour.', art: kc('Ks Ad'), test: { n: 12, pass: 10 }, pool: costPool, lesson: () => [
       { h: 'The same game has many prices', p: 'All of these tables look the same from the aisle. The payout makes the largest difference.', v: edgeBars() },
       { h: 'Work out the price', p: 'Average loss each hour = bet \u00d7 hands each hour \u00d7 house edge. At $15 and 80 hands each hour:', v: `<table class="plain"><thead><tr><th>Table</th><th>Edge</th><th>Loss each hour</th></tr></thead><tbody>${['high6', 'strip6', 'strip65'].map(BJ.table).map(t => `<tr><td>${t.name}</td><td>${p2(BJ.edge(t))}</td><td>$${(15 * 80 * BJ.edge(t)).toFixed(2)}</td></tr>`).join('')}</tbody></table>` },
-      { h: 'Side bets are expensive', p: 'Pairs, 21+3 and similar bets have big payouts and a much larger house edge than the main game, often between 3% and 25%. Skip them. Insurance is also a side bet.' },
+      { h: 'Side bets are expensive', p: 'Pairs, 21+3 and similar bets have big payouts and a much larger house edge than the main game, often between 3% and 25%. Skip them. Insurance is also a side bet.', v: hbars([['Main game, 3 to 2', BJ.edge(BJ.TABLES[0]) / 0.25, p1(BJ.edge(BJ.TABLES[0]))], ['Insurance', 0.074 / 0.25, '7.4%'], ['Expensive side bet', 1, '25%']], 'House edge of each bet. The six deck Strip table is the main game here.') },
     ] },
     { id: 'bank', track: 'money', name: 'Bankroll control', goal: 'Bring enough, bet small, stop on plan.', art: kc('5d 5c'), test: { n: 12, pass: 10 }, pool: bankrollPool, sim: true, lesson: () => [
       { h: 'Think in units', p: 'One unit is your normal bet. Keep it the same on every hand until you learn to count. Your session bank is the money you take to one table. Bring 30 to 40 units and plan about 2 hours, which is about 160 hands. After that, it is easy to get tired and make mistakes.', v: bustTable() },
       { h: 'See the swings', p: 'Each line is one session, played hand by hand with perfect basic strategy. Change the numbers and run it again.', v: '<div data-sim></div>' },
-      { h: 'Limits and systems', p: '<ul><li>Decide your loss limit and your end time before you sit.</li><li>Stop when you reach one of them.</li><li>Do not raise a bet to win back a loss. Systems such as Martingale change when you lose, not how much you lose on average.</li><li>Divide a trip bank by the number of sessions.</li></ul>If play stops being fun or you chase losses, call 1-800-GAMBLER. It is free and private in the US.' },
+      { h: 'Limits and systems', p: '<ul><li>Decide your loss limit and your end time before you sit.</li><li>Stop when you reach one of them.</li><li>Do not raise a bet to win back a loss. Systems such as Martingale change when you lose, not how much you lose on average.</li><li>Divide a trip bank by the number of sessions.</li></ul>If play stops being fun or you chase losses, call 1-800-GAMBLER. It is free and private in the US.', v: hbars([15, 30, 60, 120, 240, 480, 960].map((v, i) => [i ? `After ${U.count(i, 'loss').replace('losss', 'losses')}` : 'First bet', v / 960, '$' + v]), 'The Martingale system doubles the bet after each loss. Six losses in a row are not rare in a long session.') },
     ] },
     { id: 'session', track: 'money', name: 'First live session', goal: 'Play a real table by the plan.', art: kc('Qh 9s'), live: 'session', test: { n: 50, pass: 48 }, lesson: () => [
-      { h: 'Put it together', p: 'You sit at a $15 table with a $600 session bank. That is 40 units. Play until you make 50 decisions. The result of the cards does not matter. Only your decisions count.' },
-      { h: 'How you pass', p: '<ul><li>48 of 50 decisions correct. Insurance offers count as decisions.</li><li>Bet one unit on every hand.</li><li>The coach is silent until the end.</li></ul>' },
+      { h: 'Put it together', p: 'You sit at a $15 table with a $600 session bank. That is 40 units. Play until you make 50 decisions. The result of the cards does not matter. Only your decisions count.', v: facts([['$600', 'session bank'], ['$15', 'one unit'], ['50', 'decisions']]) },
+      { h: 'How you pass', p: '<ul><li>48 of 50 decisions correct. Insurance offers count as decisions.</li><li>Bet one unit on every hand.</li><li>The coach is silent until the end.</li></ul>', v: facts([['48 of 50', 'correct decisions'], ['1 unit', 'on every hand']]) },
     ] },
     { id: 'tags', track: 'count', name: 'Card values', goal: 'Turn each card into +1, 0 or \u22121 without thinking.', art: kc('2c Kd'), test: { n: 40, pass: 38, sec: 3 }, pool: tagPool, lesson: () => [
-      { h: 'Why counting works', p: 'Tens and aces help you. They give you more blackjacks and stronger doubles, and they bust the dealer. When many low cards are gone, the cards that remain are good for you. You do not memorize cards. You keep one number.' },
+      { h: 'Why counting works', p: 'Tens and aces help you. They give you more blackjacks and stronger doubles, and they bust the dealer. When many low cards are gone, the cards that remain are good for you. You do not memorize cards. You keep one number.', v: `<div class="tags words"><div><span>Good for you</span>${U.cards(kc('10s Jh Qc Kd As'))}</div><div><span>Good for the dealer</span>${U.cards(kc('2s 3h 4c 5d 6s'))}</div></div>` },
       { h: 'The Hi-Lo values', p: '', v: `<div class="tags"><div><b>+1</b>${U.cards(kc('2s 3h 4c 5d 6s'), { cc: 'sm' })}</div><div><b>0</b>${U.cards(kc('7h 8c 9d'), { cc: 'sm' })}</div><div><b>\u22121</b>${U.cards(kc('10s Jh Qc Kd As'), { cc: 'sm' })}</div></div>` },
       { h: 'Cancel in pairs', p: 'A low card and a high card add to zero. Look for these pairs and skip them. It is much faster than counting each card.', v: `<div class="tags"><div><b>0</b>${U.cards(kc('5h Qs'))}</div></div>` },
-      { h: 'Is it legal?', p: 'Counting in your head is legal in the US. A casino can still ask you to stop, or to leave. A phone, an app or any other device at the table is a crime in Nevada and many other places. Use this trainer at home only.' },
+      { h: 'Is it legal?', p: 'Counting in your head is legal in the US. A casino can still ask you to stop, or to leave. A phone, an app or any other device at the table is a crime in Nevada and many other places. Use this trainer at home only.', v: `<ul class="checks"><li class="good">${U.icon('check')}<span>Count in your head</span></li><li class="good">${U.icon('check')}<span>Use a printed strategy card, if the dealer permits it</span></li><li class="bad">${U.icon('close')}<span>Use a phone, an app or another device</span></li></ul>` },
     ] },
     { id: 'running', track: 'count', name: 'Running count', goal: 'Keep the count through a stream of cards.', art: kc('3d 6c'), test: { n: 8, pass: 7 }, pool: runPool, countdown: true, lesson: () => [
-      { h: 'Start at zero', p: 'After each shuffle the running count is 0. Add the value of every card you see: your cards, the other hands and the dealer. A complete deck always ends at 0.' },
-      { h: 'Count at the right moments', p: 'Count the first cards when all players have two. Then count each hit as it lands. Count the hidden card when the dealer turns it over.' },
-      { h: 'Speed target', p: 'Count down one deck in 30 seconds or less without a mistake. Then the speed of a real table is easy. Use the deck countdown on the level page to measure your time.' },
+      { h: 'Start at zero', p: 'After each shuffle the running count is 0. Add the value of every card you see: your cards, the other hands and the dealer. A complete deck always ends at 0.', v: `${BJ.countStrip(kc('5h Ks 2c 6d 9s Ah 3c 4d'))}<p class="note">The running count is under each card.</p>` },
+      { h: 'Count at the right moments', p: 'Count the first cards when all players have two. Then count each hit as it lands. Count the hidden card when the dealer turns it over.', v: table(['Moment', 'New cards', 'Count'], [['All players have two cards', mcs('7s ? 10h 5c Kd 2s'), '0'], ['A player hits', mcs('4h'), '+1'], ['The dealer turns the hidden card', mcs('Qc'), '0']]) },
+      { h: 'Speed target', p: 'Count down one deck in 30 seconds or less without a mistake. Then the speed of a real table is easy. Use the deck countdown on the level page to measure your time.', v: facts([['52', 'cards'], ['30 s', 'or less'], ['1.7', 'cards each second']]) },
     ] },
     { id: 'true', track: 'count', name: 'True count', goal: 'Adjust the count for the decks that remain.', art: kc('4s Ah'), test: { n: 15, pass: 13, sec: 20 }, pool: truePool, lesson: () => [
-      { h: 'The same count, a different value', p: 'A running count of +6 with 6 decks left is weak. With 1 deck left it is very strong. Divide to compare.', v: '<p class="formula">True count = running count \u00f7 decks left</p>' },
-      { h: 'Read the discard tray', p: 'Look at the used cards and subtract. Use half decks. This tray is from a six deck game. About 2.5 decks are used, so 3.5 are left.', v: `<div class="trayrow">${U.tray(2.5, 6)}</div>` },
-      { h: 'Round down', p: '+8 with 3.5 decks left is 2.3. Use +2. For negative counts, round away from zero: \u22121.5 becomes \u22122. The index numbers in this trainer use this method.' },
+      { h: 'The same count, a different value', p: 'A running count of +6 with 6 decks left is weak. With 1 deck left it is very strong. Divide to compare.', v: `<p class="formula">True count = running\u00a0count \u00f7\u00a0decks\u00a0left</p>${table(['Running count', 'Decks left', 'True count'], [['+6', '6', '+1'], ['+6', '3', '+2'], ['+6', '1', '+6']])}` },
+      { h: 'Read the discard tray', p: 'Look at the used cards and subtract. Use half decks. This tray is from a six deck game. About 2.5 decks are used, so 3.5 are left.', v: `<div class="scene facts trayrow"><div>${U.tray(2.5, 6)}<span>2.5 decks used</span></div><div><b>3.5</b><span>decks left</span></div></div>` },
+      { h: 'Round down', p: '+8 with 3.5 decks left is 2.3. Use +2. For negative counts, round away from zero: \u22121.5 becomes \u22122. The index numbers in this trainer use this method.', v: table(['Running count', 'Decks left', 'Exact', 'Use'], [['+8', '3.5', '+2.3', '+2'], ['+9', '2', '+4.5', '+4'], ['\u22123', '2', '\u22121.5', '\u22122']]) },
     ] },
     { id: 'spread', track: 'count', name: 'Bet with the count', goal: 'Bet more only when you have the edge.', art: kc('10h 10s'), test: { n: 15, pass: 14, sec: 20 }, pool: spreadPool, lesson: () => [
       { h: 'Small most of the time', p: 'At a true count of +1 or lower the casino still has the edge, or it is about even. Bet one unit. From +2 your edge grows by about half a percent for each step, and your bet grows with it.', v: rampTable() },
       { h: 'What the count is worth', p: 'We simulated 24 million rounds of the Strip six deck game with this ramp and the index plays.', v: `<div class="hbars pm">${[[-2, -1.38], [-1, -0.80], [0, -0.38], [1, 0.18], [2, 0.66], [3, 1.23], [4, 1.63], [5, 2.55]].map(([t, e]) => `<div><span>${U.signed(t)}</span><span class="track"><i class="${e < 0 ? 'neg' : ''}" style="${e < 0 ? `right:50%;width:${-e / 2.6 * 50}%` : `left:50%;width:${e / 2.6 * 50}%`}"></i></span><b>${e < 0 ? '\u2212' : '+'}${Math.abs(e).toFixed(1)}%</b></div>`).join('')}</div><p class="note">Player edge at each true count.</p>` },
-      { h: 'Be realistic', p: 'The same simulation won about 1.3 units for each 100 rounds. At $15 a unit that is about $20. The normal swing over 100 rounds was about 40 units, or $600. A counter needs a separate bank of several hundred units and a lot of time.' },
+      { h: 'Be realistic', p: 'The same simulation won about 1.3 units for each 100 rounds. At $15 a unit that is about $20. The normal swing over 100 rounds was about 40 units, or $600. A counter needs a separate bank of several hundred units and a lot of time.', v: facts([['+$20', 'average for 100 rounds'], ['\u00b1$600', 'normal swing for 100 rounds']]) },
     ] },
     { id: 'index', track: 'count', name: 'Index plays', goal: 'Change your play when the count is high or low.', art: kc('9h 7s'), test: { n: 30, pass: 27, sec: 15 }, pool: devPool, lesson: r => { const a = BJ.devsFor(noLS(r)), f = BJ.devsFor(withLS(r)).filter(d => d.set === 'fab4'); const row = d => `<tr><td>${d.act === 'I' ? 'Insurance' : `${BJ.rowShort(d.row)} against ${up$(d.up)}`}</td><td>${U.signed(d.at)}</td><td>${d.act === 'I' ? 'Take it' : ACT[d.act][0]}</td><td>${d.act === 'I' ? 'Decline' : ACT[BJ.below(r, d)][0]}</td></tr>`; const t = l => `<table class="plain"><thead><tr><th>Hand</th><th>Index</th><th>At or above</th><th>Below</th></tr></thead><tbody>${l.map(row).join('')}</tbody></table>`; return [
-      { h: 'The index', p: 'An index is the true count at which the best play changes. At the index or higher, use the new play. Below it, use the other one. Don Schlesinger selected the 18 plays that earn the most. Players call them the Illustrious 18.' },
+      { h: 'The index', p: 'An index is the true count at which the best play changes. At the index or higher, use the new play. Below it, use the other one. Don Schlesinger selected the 18 plays that earn the most. Players call them the Illustrious 18.', v: `<div class="cells" role="img" aria-label="16 against 10: hit below a true count of 0, stand at 0 or higher">${[-3, -2, -1, 0, 1, 2, 3].map(n => `<div><b>${U.signed(n)}</b><i class="a-${n < 0 ? 'H' : 'S'}">${n < 0 ? 'Hit' : 'Stand'}</i></div>`).join('')}</div><p class="note">Example: 16 against a 10 has the index 0. The top line is the true count.</p>` },
       { h: 'Learn these first', p: 'Insurance is the most valuable index play. 16 against 10 is second, because you see it so often.', v: t(a.slice(0, 6)) },
       { h: 'The others', p: r.h17 ? 'These numbers are for tables where the dealer hits soft 17.' : 'These numbers are for tables where the dealer stands on soft 17.', v: t(a.slice(6)) },
     ].concat(f.length ? [{ h: 'Surrender: the Fab 4', p: 'Use these only where late surrender is available.', v: t(f) }] : []); } },
     { id: 'counter', track: 'count', name: 'The full table', goal: 'Count, bet and play at the same time.', art: kc('Ks Jh'), live: 'counter', test: { n: 40, pass: 38 }, lesson: () => [
-      { h: 'The last test', p: 'You sit at the last seat with two other players. Count all the cards, set your bet from the true count and use the index plays. Play until you make 40 decisions.' },
-      { h: 'How you pass', p: '<ul><li>38 of 40 decisions correct, index plays included.</li><li>At least 80% of the bets match the ramp.</li><li>At least 80% of the count checks within 1 of the correct running count.</li></ul>' },
+      { h: 'The last test', p: 'You sit at the last seat with two other players. Count all the cards, set your bet from the true count and use the index plays. Play until you make 40 decisions.', v: `${U.seatMap(5)}<p class="note">You act last at this seat, so you see the most cards before you decide.</p>` },
+      { h: 'How you pass', p: '<ul><li>38 of 40 decisions correct, index plays included.</li><li>At least 80% of the bets match the ramp.</li><li>At least 80% of the count checks within 1 of the correct running count.</li></ul>', v: facts([['38 of 40', 'correct decisions'], ['80%', 'of the bets'], ['80%', 'of the count checks']]) },
     ] },
   ];
   L.forEach((l, i) => { l.n = i + 1; });

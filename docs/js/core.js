@@ -52,7 +52,7 @@
   };
   BJ.ruleText = r => [r.decks === 1 ? '1 deck' : r.decks + ' decks', 'dealer ' + (r.h17 ? 'hits' : 'stands on') + ' soft 17', r.das ? 'double after split' : 'no double after split', r.ls ? 'late surrender' : 'no surrender', 'blackjack pays ' + BJ.payText(r)].concat(r.peek ? [] : 'no hole card').join(', ');
   BJ.ruleTag = r => `${r.decks}D ${r.h17 ? 'H17' : 'S17'} ${r.das ? 'DAS' : 'no DAS'}${r.ls ? ' LS' : ''}${r.peek ? '' : ' ENHC'}`;
-  BJ.payText = r => r.pay === 1.5 ? '3 to 2' : r.pay === 1.2 ? '6 to 5' : 'even money';
+  BJ.payText = r => r.pay === 1.5 ? '3\u00a0to\u00a02' : r.pay === 1.2 ? '6\u00a0to\u00a05' : 'even money'; // The spaces keep a payout on one line.
 
   // ---------- Strategy ----------
   const evKey = r => `${r.decks}${r.h17 ? 'H' : 'S'}${r.peek ? 'P' : 'N'}`;

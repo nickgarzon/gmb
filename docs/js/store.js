@@ -66,14 +66,17 @@
     log(e) { S.log.push(Object.assign({ t: Date.now(), k: '', id: '', n: 0, ok: 0, sec: 0, net: 0, pass: false }, e)); if (S.log.length > 400) S.log.shift(); save(); },
     today: () => S.days[dayKey()] || { n: 0, ok: 0 },
     streak() {
-      let n = 0, t = Date.now(); const hit = k => S.days[k] && S.days[k].n >= Math.min(10, S.prefs.goal);
-      if (!hit(dayKey(t))) t -= DAY;
-      while (hit(dayKey(t))) { n++; t -= DAY; }
+      // Step through calendar days at noon, so a clock change cannot skip a day.
+      let n = 0; const d = new Date(); d.setHours(12, 0, 0, 0);
+      const hit = () => { const x = S.days[dayKey(d.getTime())]; return x && x.n >= Math.min(10, S.prefs.goal); }, back = () => d.setDate(d.getDate() - 1);
+      if (!hit()) back();
+      while (hit()) { n++; back(); }
       return n;
     },
     text: () => JSON.stringify(S),
     load(txt) { let o; try { o = clean(JSON.parse(txt)); } catch (e) { return false; } if (!o) return false; S = o; flush(); return true; },
-    reset() { S = fresh(); flush(); },
+    // Deletes the progress. The table and the settings stay.
+    reset() { const { prefs, table, custom } = S; S = Object.assign(fresh(), { prefs, table, custom }); flush(); },
     clean,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
